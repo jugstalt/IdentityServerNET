@@ -105,8 +105,7 @@ public class ModernCaptchaCodeRenderer : ICaptchaCodeRenderer
         using var font = new SKFont
         {
             Size = fontSize,
-            Typeface = SKTypeface.FromFamilyName("Arial", SKFontStyle.Bold)
-                       ?? SKTypeface.Default
+            Typeface = CaptchaFonts.SansBold
         };
 
         using var paint = new SKPaint { IsAntialias = true };

@@ -1,11 +1,8 @@
 ﻿# FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine
-FROM mcr.microsoft.com/dotnet/aspnet:11.0
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled
 
-# SkiaSharp (captcha rendering) needs libfontconfig.so.1 to load libSkiaSharp.so,
-# plus at least one installed font, otherwise the captcha characters are not drawn.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libfontconfig1 fonts-dejavu-core \
-    && rm -rf /var/lib/apt/lists/*
+# No extra packages needed for SkiaSharp (captcha rendering): the app uses
+# SkiaSharp.NativeAssets.Linux.NoDependencies (no fontconfig) and embedded fonts.
 
 WORKDIR /app
 COPY /artifacts .

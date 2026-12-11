@@ -87,7 +87,7 @@ public class CaptchaCodeRenderer : ICaptchaCodeRenderer
             paint.Style = SKPaintStyle.StrokeAndFill;
            
             font.Size = fontSize;
-            font.Typeface = SKTypeface.FromFamilyName("Serif", SKFontStyle.Normal);
+            font.Typeface = CaptchaFonts.Serif;
             
             SKTextAlign textAlign = new SKTextAlign();
 

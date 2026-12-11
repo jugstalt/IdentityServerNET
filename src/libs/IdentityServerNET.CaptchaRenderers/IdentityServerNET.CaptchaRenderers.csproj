@@ -16,8 +16,15 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
-    <PackageReference Include="SkiaSharp" Version="4.150.1" />
-    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.150.1" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <!-- NoDependencies: libSkiaSharp.so without fontconfig, so it also loads in chiseled images.
+         Fonts are therefore not resolved from the system but embedded (see Fonts/). -->
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Fonts\*.ttf" LogicalName="IdentityServerNET.CaptchaRenderers.Fonts.%(Filename)%(Extension)" />
+    <None Include="Fonts\DejaVu-LICENSE.txt" />
   </ItemGroup>
 
   <ItemGroup>
