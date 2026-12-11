@@ -1,0 +1,8 @@
+{
+  "appHost": {
+    "path": "src/aspire/IdentityServerNET.AppHost/IdentityServerNET.AppHost.csproj"
+  },
+  "sdk": {
+    "version": "17.0.1"
+  }
+}

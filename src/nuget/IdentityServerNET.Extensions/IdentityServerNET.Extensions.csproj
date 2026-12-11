@@ -3,7 +3,7 @@
   <PropertyGroup>
       <TargetFramework>netstandard2.0</TargetFramework>
 	  <LangVersion>12</LangVersion>
-	  <Version>7.26.4301</Version>
+	  <Version>7.26.5001</Version>
 	  <Copyright>2026, Jürgen Gstaltmaier</Copyright>
 	  <PackageProjectUrl>https://github.com/jugstalt/identityservernet</PackageProjectUrl>
 	  <RepositoryUrl>https://github.com/jugstalt/identityservernet</RepositoryUrl>
@@ -16,11 +16,12 @@
 
   <ItemGroup>
 		<PackageReference Include="Duende.IdentityModel" Version="8.1.0" />
+		<PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
 		<!--<PackageReference Include="IdentityModel" Version="7.0.0" /> -->
-    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.10" />
-    <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.19.2" />
-    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.19.2" />
-    <PackageReference Include="System.Text.Json" Version="10.0.10" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="11.0.1" />
+    <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.25.0" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
+    <PackageReference Include="System.Text.Json" Version="11.0.1" />
   </ItemGroup>
 
 </Project>
