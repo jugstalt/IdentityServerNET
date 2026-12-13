@@ -54,4 +54,14 @@ public class ConfigurationExtensionsTests
 
         Assert.False(config.PublicOriginIsHttp());
     }
+
+    [Theory]
+    [InlineData("https://identity.example.com", true)]
+    [InlineData("http://localhost:5000", false)]
+    [InlineData("not a uri", false)]
+    [InlineData(null, false)]
+    public void PublicOriginIsHttps_OnlyForHttpsPublicOrigin(string? publicOrigin, bool expected)
+    {
+        Assert.Equal(expected, ConfigWithPublicOrigin(publicOrigin).PublicOriginIsHttps());
+    }
 }

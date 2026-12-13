@@ -1,4 +1,4 @@
-using IdentityServerNET.Exceptions;
+﻿using IdentityServerNET.Exceptions;
 using IdentityServerNET.Models;
 using IdentityServerNET.Services.Signing;
 using Microsoft.AspNetCore.Mvc;
@@ -36,9 +36,8 @@ public class IndexModel : SecurePageModel
         {
             PayloadJson =
 @"{
-  ""sub"":""1"",
-  ""name"":""user1"",
-  ""roles"":""""
+  ""name"":""doc1"",
+  ""hash"":""1234567890""
 }";
         }
     }

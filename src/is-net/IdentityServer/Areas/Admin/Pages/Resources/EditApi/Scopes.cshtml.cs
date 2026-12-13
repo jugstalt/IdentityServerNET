@@ -35,7 +35,7 @@ public class ScopesModel : EditApiResourcePageModel
         return Page();
     }
 
-    async public Task<IActionResult> OnGetRemoveAsync(string id, string scopeName)
+    async public Task<IActionResult> OnPostRemoveAsync(string id, string scopeName)
     {
         return await SecureHandlerAsync(async () =>
         {

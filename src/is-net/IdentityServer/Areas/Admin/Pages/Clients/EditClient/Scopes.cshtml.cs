@@ -1,6 +1,7 @@
 using IdentityServerNET.Abstractions.DbContext;
 using IdentityServerNET.Abstractions.Services;
 using IdentityServerNET.Exceptions;
+using IdentityServerNET.Extensions;
 using IdentityServerNET.Models.Extensions;
 using Microsoft.AspNetCore.Mvc;
 using System;
@@ -22,32 +23,15 @@ public class ScopesModel : EditClientPageModel
     private IResourceDbContextModify _resourceDb = null;
     private IRealmContext _realmContext;
 
-    // Identity resources: a client may be assigned scopes from resources of its own realm plus the
-    // global (system) ones — the latter carry the standard OIDC scopes (openid, profile, ...) every
-    // realm needs, so they stay visible to everyone by design.
+    // Assignment rules are shared with the DataTransfer import — see RealmScopeAssignmentRules.
     private static bool IsAssignable(string resourceName, string realm)
-        => resourceName.BelongsToRealm(realm) || !resourceName.HasRealm();
-
-    // API resources: unlike identity resources, a custom API resource typically represents one specific
-    // backend service, not something every realm's clients need — a realm admin should not automatically
-    // see (and be able to grant a client) every other tenant's or the system's own custom APIs. Only the
-    // caller's own realm's API resources, plus the small set of genuinely shared system resources, are
-    // assignable.
-    private static readonly string[] SharedSystemApiResourceNames = { "secrets-vault" };
+        => RealmScopeAssignmentRules.IsIdentityResourceAssignable(resourceName, realm);
 
     private static bool IsApiResourceAssignable(string resourceName, string realm)
-        => resourceName.BelongsToRealm(realm)
-           || (realm is not null && SharedSystemApiResourceNames.Contains(resourceName));
+        => RealmScopeAssignmentRules.IsApiResourceAssignable(resourceName, realm);
 
-    // Unlike other shared APIs, individual scopes on the global "secrets-vault" resource each guard a
-    // different tenant's private locker (e.g. "secrets-vault.my-locker@acme") — the resource itself has
-    // no realm, but a specific scope on it does. Only the caller's own realm's locker scopes (or, for
-    // the system admin, un-suffixed/global ones) may be assigned to a client. The base scope (named
-    // exactly like the resource, "secrets-vault") is the general "may call this API at all" gate, not
-    // tied to any locker/tenant, so it stays visible to everyone — a client needs it alongside its own
-    // locker scope to retrieve secrets.
     private static bool IsScopeAssignable(string resourceName, string scopeName, string realm)
-        => resourceName != "secrets-vault" || scopeName == resourceName || scopeName.BelongsToRealm(realm);
+        => RealmScopeAssignmentRules.IsApiScopeAssignable(resourceName, scopeName, realm);
 
     public string[] IdentityResourceScopes = null;
     public string[] ApiResouceScopes = null;
@@ -118,7 +102,7 @@ public class ScopesModel : EditClientPageModel
         return Page();
     }
 
-    async public Task<IActionResult> OnGetRemoveAsync(string id, string scopeName)
+    async public Task<IActionResult> OnPostRemoveAsync(string id, string scopeName)
     {
         return await SecureHandlerAsync(async () =>
         {
@@ -135,7 +119,7 @@ public class ScopesModel : EditClientPageModel
         , $"Successfully removed scope {scopeName}");
     }
 
-    async public Task<IActionResult> OnGetAddAsync(string id, string scopeName)
+    async public Task<IActionResult> OnPostAddAsync(string id, string scopeName)
     {
         return await SecureHandlerAsync(async () =>
         {
@@ -201,7 +185,7 @@ public class ScopesModel : EditClientPageModel
         if (scopeName.StartsWith("secrets-vault.", StringComparison.OrdinalIgnoreCase))
         {
             var realm = await _realmContext.GetCurrentRealmNameAsync();
-            if (!scopeName.BelongsToRealm(realm))
+            if (!RealmScopeAssignmentRules.IsSecretsVaultScopeGrantAllowed(scopeName, realm))
             {
                 throw new StatusMessageException($"Scope '{scopeName}' does not belong to your realm.");
             }

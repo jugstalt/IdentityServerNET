@@ -37,7 +37,7 @@
                 @if (Model.HasExportResourceDbContext)
                 {
                     <li>
-                        <a asp-page="ExportResourceDb">
+                        <a data-post-link asp-page="ExportResourceDb">
                             <div>Export Resource Database</div>
                             <div style="color:#aaa;font-size:.85em">
                                 to @Model.ExportResourceDbContextType
@@ -58,3 +58,5 @@
         </div>
      }
 </div>
+@* antiforgery token for data-post-link actions (see is-net-ui.js) *@
+@Html.AntiForgeryToken()

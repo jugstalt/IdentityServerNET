@@ -121,16 +121,20 @@ static public class ServiceCollectionExtensions
                 options.Cookie.HttpOnly = true;
                 options.Cookie.SameSite = SameSiteMode.Lax;
 
-                if (!String.IsNullOrWhiteSpace(configuration["IdentityServer:PublicOrigin"]))
+                // HTTPS PublicOrigin => the auth cookie is always 'Secure', even if the request reaching
+                // Kestrel is plain HTTP (TLS-terminating proxy without X-Forwarded-Proto).
+                // HTTP PublicOrigin => 'Always' would make login impossible, so fall back to
+                // 'SameAsRequest' and warn that the auth cookie may travel unencrypted.
+                if (configuration.PublicOriginIsHttps())
                 {
-                    var publicOrigin = new Uri(configuration["IdentityServer:PublicOrigin"]!);
-
-                    if (publicOrigin.Scheme == "http")
-                    {
-                        loggerFactory.CreateLogger("IdentityServer.Startup")
-                            .LogWarning("Public Origin Scheme is HTTP ({PublicOrigin}). Cookie SecurePolicy is set to 'Always'!", publicOrigin);
-                        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
-                    }
+                    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+                }
+                else if (configuration.PublicOriginIsHttp())
+                {
+                    loggerFactory.CreateLogger("IdentityServer.Startup")
+                        .LogWarning("Public Origin Scheme is HTTP ({PublicOrigin}). Auth cookie SecurePolicy is 'SameAsRequest' - the cookie is NOT marked Secure on HTTP requests. Use HTTPS in production!",
+                            configuration["IdentityServer:PublicOrigin"]);
+                    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
                 }
 
                 if (!String.IsNullOrWhiteSpace(configuration["IdentityServer:Cookie:Name"]))

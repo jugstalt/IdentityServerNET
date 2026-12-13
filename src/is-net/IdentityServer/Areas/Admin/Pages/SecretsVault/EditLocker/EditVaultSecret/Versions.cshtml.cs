@@ -31,7 +31,10 @@ public class VersionsModel : EditVaultSecretPageModel
             SecretName = id
         };
 
-        this.VaultSecretVersions = await _secretsVaultDb.GetVaultSecretVersionsAsync(locker, id, CancellationToken.None);
+        // only list versions of a secret that exists in a locker of the current realm
+        this.VaultSecretVersions = this.CurrentSecret is null
+            ? null
+            : await _secretsVaultDb.GetVaultSecretVersionsAsync(this.LockerName, this.CurrentSecret.Name, CancellationToken.None);
 
         return Page();
     }
@@ -59,7 +62,7 @@ public class VersionsModel : EditVaultSecretPageModel
         , successMessage: "Secret version created successfully");
     }
 
-    async public Task<IActionResult> OnGetRemoveAsync(string id, string locker, long stamp)
+    async public Task<IActionResult> OnPostRemoveAsync(string id, string locker, long stamp)
     {
         return await SecureHandlerAsync(async () =>
         {

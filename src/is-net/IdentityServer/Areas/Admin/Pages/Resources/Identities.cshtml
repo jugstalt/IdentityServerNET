@@ -58,7 +58,7 @@
                             if (!Model.AllIdentityResourceNames.Contains(identityResource.Name.ToLower()))
                             {
                                 <li>
-                                    <a asp-page="./CreateStandardIdentityResource"
+                                    <a data-post-link asp-page="./CreateStandardIdentityResource"
                                        asp-route-name="@nestedType.Name">Add @nestedType.Name</a>
                                 </li>
                             }
@@ -83,3 +83,5 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
 }
+@* antiforgery token for data-post-link actions (see is-net-ui.js) *@
+@Html.AntiForgeryToken()

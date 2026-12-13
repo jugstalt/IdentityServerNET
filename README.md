@@ -123,6 +123,11 @@ Custom configuration can be injected via a server extension project (`IdentitySe
 - [English](https://docs.gviewonline.com/other/identityserver-net/en/index.html)
 - [German](https://docs.gviewonline.com/other/identityserver-net/de/index.html)
 
+## Changes
+
+- [Release notes](RELEASENOTES.md) - highlights and upgrade instructions
+- [Changelog](CHANGELOG.md) - complete list of changes
+
 ---
 
 ## License

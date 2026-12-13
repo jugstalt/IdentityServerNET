@@ -27,12 +27,14 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Events;
 using Serilog.Sinks.SystemConsole.Themes;
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading.RateLimiting;
 using System.Threading.Tasks;
 
 #region Serilog
@@ -116,6 +118,13 @@ if (builder.Configuration.AllowPasskeyPasswordless() || builder.Configuration.Al
         // WebAuthn spec: only the origin's hostname (no scheme, no port) must match the RP ID.
         // The browser always sends scheme+host+port (e.g. "https://localhost:44300"),
         // so we must not compare the full origin string.
+        // Fallback when no explicit ServerDomain is configured: the host of IdentityServer:PublicOrigin.
+        // The request's Host header is attacker-influenced (and behind a proxy not necessarily the
+        // public name), so it is only used as a last resort - with a warning.
+        var publicOriginHost = Uri.TryCreate(builder.Configuration["IdentityServer:PublicOrigin"], UriKind.Absolute, out var passkeyPublicOrigin)
+            ? passkeyPublicOrigin.Host
+            : null;
+
         options.ValidateOrigin = ctx =>
         {
             if (!Uri.TryCreate(ctx.Origin, UriKind.Absolute, out var originUri))
@@ -124,10 +133,17 @@ if (builder.Configuration.AllowPasskeyPasswordless() || builder.Configuration.Al
             // e.g. "localhost" from "https://localhost:44300"
             var originHost = originUri.Host;
 
-            // Use the configured RP ID; fall back to the request hostname.
+            // Use the configured RP ID; fall back to the PublicOrigin host, then (warned) to the request host.
             var rpId = options.ServerDomain;
             if (string.IsNullOrEmpty(rpId))
+                rpId = publicOriginHost;
+            if (string.IsNullOrEmpty(rpId))
+            {
                 rpId = ctx.HttpContext.Request.Host.Host;
+                ctx.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
+                    .CreateLogger("IdentityServer.Passkey")
+                    .LogWarning("Neither identityserver:Login:Passkey:ServerDomain nor IdentityServer:PublicOrigin is configured - validating the passkey origin against the request host '{Host}'. Configure one of them.", rpId);
+            }
 
             return ValueTask.FromResult(
                 string.Equals(originHost, rpId, StringComparison.OrdinalIgnoreCase));
@@ -202,8 +218,17 @@ builder.Services.AddAuthorization(options =>
             policy => policy.RequireRole(KnownRoles.RealmAdministrator));
     }
 
-    // DoTo: find a policy that never matches!!
-    options.AddPolicy("forbidden", policy => policy.RequireRole("")); // "_#_locked_for_everybody_#_"));
+    // Signing API (POST /api/signing): bearer clients as before; cookie callers only with the global
+    // signing-administrator role (or the Development admin user), never when the signing UI is denied.
+    // Security finding C1 - previously any logged-in user could mint tokens with the IdP signing key.
+    var signingApiDenyCookie = builder.Configuration.DenySigningUI();
+    var signingApiDevAdmin = builder.Environment.IsDevelopment() ? builder.Configuration["IdentityServer:AdminUsername"] : null;
+    options.AddPolicy(IdentityServerNET.Authorization.SigningApiAuthorization.PolicyName,
+        policy => policy.RequireAssertion(ctx =>
+            IdentityServerNET.Authorization.SigningApiAuthorization.IsAuthorized(ctx.User, signingApiDenyCookie, signingApiDevAdmin)));
+
+    // Never-satisfiable policy for configuration-disabled UI areas (Deny*).
+    options.AddForbiddenPolicy();
 });
 
 // Realm-aware authorization: resolves role@realm against the caller's current realm.
@@ -222,6 +247,9 @@ builder.Services.AddAuthentication("Bearer")
         options.RequireHttpsMetadata = !publicOriginIsHttp;
 
         options.Audience = "secrets-vault";
+
+        // Only genuine access tokens (typ=at+jwt, client_id) - never custom Signing-API tokens (C1).
+        IdentityServerNET.Authorization.AccessTokenOnlyBearer.Configure(options);
     })
     .AddJwtBearer("Bearer-Signing", options =>
     {
@@ -229,6 +257,9 @@ builder.Services.AddAuthentication("Bearer")
         options.RequireHttpsMetadata = !publicOriginIsHttp;
 
         options.Audience = "signing-api";
+
+        // Only genuine access tokens (typ=at+jwt, client_id) - never custom Signing-API tokens (C1).
+        IdentityServerNET.Authorization.AccessTokenOnlyBearer.Configure(options);
     });
 
 #region Rate limiting for /connect/token
@@ -240,6 +271,12 @@ builder.Services.AddAuthentication("Bearer")
 var tokenEndpointPermitLimit = builder.Configuration.GetValue<int?>("IdentityServer:RateLimiting:TokenEndpoint:PermitLimit") ?? 30;
 var tokenEndpointWindow = TimeSpan.FromSeconds(builder.Configuration.GetValue<int?>("IdentityServer:RateLimiting:TokenEndpoint:WindowSeconds") ?? 60);
 
+// Anonymous account endpoints that send mails (register, external-login confirmation, forgot
+// password): registration answers uniformly and mails the address owner instead, so these must not
+// become a mail cannon.
+var accountMailPermitLimit = builder.Configuration.GetValue<int?>("IdentityServer:RateLimiting:AccountMail:PermitLimit") ?? 10;
+var accountMailWindow = TimeSpan.FromSeconds(builder.Configuration.GetValue<int?>("IdentityServer:RateLimiting:AccountMail:WindowSeconds") ?? 600);
+
 builder.Services.AddRateLimiter(options =>
 {
     options.OnRejected = (context, cancellationToken) =>
@@ -248,7 +285,9 @@ builder.Services.AddRateLimiter(options =>
         return ValueTask.CompletedTask;
     };
 
-    options.GlobalLimiter = TokenEndpointRateLimiterFactory.Create("/connect/token", tokenEndpointPermitLimit, tokenEndpointWindow);
+    options.GlobalLimiter = PartitionedRateLimiter.CreateChained(
+        TokenEndpointRateLimiterFactory.Create("/connect/token", tokenEndpointPermitLimit, tokenEndpointWindow),
+        AccountMailRateLimiterFactory.Create(accountMailPermitLimit, accountMailWindow));
 });
 
 #endregion
@@ -262,20 +301,20 @@ builder.Services.AddMvc(mvcOptions =>
             })
             .AddRazorPagesOptions(options =>
             {
-                // _forbidden => unknown policy will cause an exception => denies access for everyone!!
+                // KnownPolicies.Forbidden => never satisfied => denies access for everyone.
                 options.Conventions.AuthorizeAreaFolder("Admin", "/", "admin-policy");
-                options.Conventions.AuthorizeAreaFolder("Admin", "/users", builder.Configuration.DenyAdminUsers() ? "_forbidden" : "admin-user-policy");
-                options.Conventions.AuthorizeAreaFolder("Admin", "/roles", builder.Configuration.DenyAdminRoles() ? "_forbidden" : "admin-role-policy");
-                options.Conventions.AuthorizeAreaFolder("Admin", "/resources", builder.Configuration.DenyAdminResources() ? "_forbidden" : "admin-resource-policy");
-                options.Conventions.AuthorizeAreaFolder("Admin", "/clients", builder.Configuration.DenyAdminClients() ? "_forbidden" : "admin-client-policy");
-                options.Conventions.AuthorizeAreaFolder("Admin", "/secretsvault", builder.Configuration.DenyAdminSecretsVault() ? "_forbidden" : "admin-secretsvault-policy");
-                options.Conventions.AuthorizeAreaFolder("Admin", "/signing", builder.Configuration.DenySigningUI() ? "_forbidden" : "admin-signing-ui-policy");
-                options.Conventions.AuthorizeAreaFolder("Admin", "/certificates", builder.Configuration.DenyAdminCreateCerts() ? "_forbidden" : "admin-createcerts-policy");
+                options.Conventions.AuthorizeAreaFolder("Admin", "/users", builder.Configuration.DenyAdminUsers() ? KnownPolicies.Forbidden : "admin-user-policy");
+                options.Conventions.AuthorizeAreaFolder("Admin", "/roles", builder.Configuration.DenyAdminRoles() ? KnownPolicies.Forbidden : "admin-role-policy");
+                options.Conventions.AuthorizeAreaFolder("Admin", "/resources", builder.Configuration.DenyAdminResources() ? KnownPolicies.Forbidden : "admin-resource-policy");
+                options.Conventions.AuthorizeAreaFolder("Admin", "/clients", builder.Configuration.DenyAdminClients() ? KnownPolicies.Forbidden : "admin-client-policy");
+                options.Conventions.AuthorizeAreaFolder("Admin", "/secretsvault", builder.Configuration.DenyAdminSecretsVault() ? KnownPolicies.Forbidden : "admin-secretsvault-policy");
+                options.Conventions.AuthorizeAreaFolder("Admin", "/signing", builder.Configuration.DenySigningUI() ? KnownPolicies.Forbidden : "admin-signing-ui-policy");
+                options.Conventions.AuthorizeAreaFolder("Admin", "/certificates", builder.Configuration.DenyAdminCreateCerts() ? KnownPolicies.Forbidden : "admin-createcerts-policy");
                 options.Conventions.AuthorizeAreaFolder("Admin", "/realms", "admin-realm-policy");
-                options.Conventions.AuthorizeAreaFolder("Admin", "/botdetection", builder.Configuration.DenyAdminBotDetection() ? "_forbidden" : "admin-botdetection-policy");
+                options.Conventions.AuthorizeAreaFolder("Admin", "/botdetection", builder.Configuration.DenyAdminBotDetection() ? KnownPolicies.Forbidden : "admin-botdetection-policy");
                 if (builder.Configuration.DenyManageAccount() == true)
                 {
-                    options.Conventions.AuthorizeAreaFolder("Identity", "/Account/Manage", "_forbidden");
+                    options.Conventions.AuthorizeAreaFolder("Identity", "/Account/Manage", KnownPolicies.Forbidden);
                 }
 
                 options.Conventions.AuthorizePage("/Account/Login");
@@ -297,10 +336,11 @@ builder.Services.AddAntiforgery(options =>
 {
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Strict;
-    if (publicOriginIsHttp)
-    {
-        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-    }
+    // 'SameAsRequest' (AntiforgeryOptions' own default is 'None', which never marks the cookie
+    // Secure). Deliberately NOT 'Always' even for an HTTPS PublicOrigin: unlike the auth cookie,
+    // antiforgery throws on every non-HTTPS request when the policy is 'Always' - which would turn
+    // every form into a 500 behind a TLS-terminating proxy that does not forward X-Forwarded-Proto.
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
 });
 
 builder.Services.AddTransient<SecretsVaultManager>();
@@ -350,17 +390,9 @@ var identityServerBuilder = builder.Services.AddIdentityServer(options =>
 builder.Services.AddTransient<IReplayCache, DefaultReplayCache>();
 builder.Services.AddTransient<IAuthorizationContextService, AuthorizationContextService>();
 
-builder.Services.Configure<ForwardedHeadersOptions>(options =>
-{
-    options.ForwardedHeaders =
-        ForwardedHeaders.XForwardedFor | 
-        ForwardedHeaders.XForwardedProto | 
-        ForwardedHeaders.XForwardedHost;
-    // obsolote: https://aka.ms/aspnet/deprecate/005
-    //options.KnownNetworks.Clear();
-    options.KnownIPNetworks.Clear();
-    options.KnownProxies.Clear();
-});
+// X-Forwarded-* only from trusted proxies (loopback by default, see IdentityServer:ForwardedHeaders:*)
+// and IssuerUri from IdentityServer:IssuerUri / PublicOrigin instead of the request host (finding C2).
+builder.Services.AddIdentityServerForwardedHeaders();
 
 builder.Services.AddSingleton<IEventSink, EventSinkProxy>();
 builder.Services.AddIdentityEventSink<LoggingIdentityEventSink>();
@@ -385,12 +417,25 @@ builder.Services
     .ConfigureCustomStartup(builder.Configuration, identityServerBuilder)
     .AddFallbackServices(builder.Configuration);
 
-if (builder.Environment.IsDevelopment())
+// Seeding from IdentityServer:Migrations is opt-in via IdentityServer:Migrations:Enabled and no
+// longer requires running in Development (security finding H6). Unset => Development only.
+if (builder.Configuration.MigrationsEnabled(builder.Environment.IsDevelopment()))
 {
+    Log.Logger.Information("Seeding (IdentityServer:Migrations) enabled");
     builder.Services.AddTransient<DevMigrationService>();
 }
 
+foreach (var deploymentWarning in builder.Configuration.DevelopmentExposureWarnings(builder.Environment.IsDevelopment()))
+{
+    Log.Logger.Warning(deploymentWarning);
+}
+
 var app = builder.Build();
+
+// Must run first: everything after it (HSTS/HttpsRedirection, rate limiting, bot detection,
+// IdentityServer endpoints) has to see the client IP/scheme/host as forwarded by a *trusted* proxy.
+app.UseForwardedHeaders();
+app.UseMiddleware<IdentityServer.Net.Middleware.PublicOriginHostFilteringMiddleware>();
 
 app.MapDefaultEndpoints();
 
@@ -415,8 +460,9 @@ uiCustomization.Initialize(userInterface?.OverrideCssContent ?? string.Empty);
 
 if (builder.Configuration["IdentityServer:AddXForwardedProtoMiddleware"] == "true")
 {
-    Log.Logger.Information("Using XForwardedProtoMiddleware");
-    app.AddXForwardedProtoMiddleware();
+    // The old middleware accepted X-Forwarded-Proto from any client. X-Forwarded-Proto is now
+    // handled by UseForwardedHeaders() above - for trusted proxies only.
+    Log.Logger.Warning("IdentityServer:AddXForwardedProtoMiddleware is obsolete and ignored. X-Forwarded-Proto is honoured for trusted proxies only - configure IdentityServer:ForwardedHeaders:KnownProxies / KnownNetworks.");
 }
 
 if (!app.Environment.IsDevelopment())
@@ -437,13 +483,21 @@ if (builder.Configuration["IdentityServer:UseHttpsRedirection"] != "false")
 
 #endregion
 
-app.UseForwardedHeaders();
-
 app.UseRateLimiter();
 
 app.UseIdentityServerAppBasePath();
 app.UseStaticFiles();
 app.UseRouting();
+
+// Authenticate before IdentityServer so MustChangePasswordMiddleware can gate the interactive
+// authorize endpoint (/connect/authorize[/callback]) - IdentityServer short-circuits /connect/*
+// requests, so a gate registered after UseIdentityServer() never sees them. Running the
+// authentication middleware more than once is fine (IdentityServer does it internally as well).
+app.UseAuthentication();
+
+// Force a password change before granting access to any other page or issuing an authorize
+// response (one-time passwords)
+app.UseMiddleware<IdentityServer.Net.Middleware.MustChangePasswordMiddleware>();
 
 app.UseIdentityServer();
 
@@ -453,9 +507,6 @@ app.UseAuthorization();
 
 // Resolve realm for authenticated users so layouts can apply realm-specific CSS
 app.UseMiddleware<IdentityServer.Net.Middleware.UIRealmMiddleware>();
-
-// Force a password change before granting access to any other page (one-time passwords)
-app.UseMiddleware<IdentityServer.Net.Middleware.MustChangePasswordMiddleware>();
 
 app.MapRazorPages();
 
@@ -485,11 +536,11 @@ app.MapGet("/ui/logo", async (
         var realmModel = await realmDb.FindByNameAsync(realm, ct);
         var realmResult = svc.GetRealmLogo(realmModel?.Appearance);
         if (realmResult is not null)
-            return Results.File(realmResult.Value.data, realmResult.Value.mime);
+            return IdentityServer.Net.Services.SafeImageResult.From(realmResult.Value.data);
         // Fall through to global logo
     }
     var result = await svc.GetLogoAsync();
-    return result is null ? Results.NotFound() : Results.File(result.Value.data, result.Value.mime);
+    return IdentityServer.Net.Services.SafeImageResult.From(result?.data);
 }).AllowAnonymous();
 
 app.MapGet("/ui/background/{index:int}", async (
@@ -504,18 +555,23 @@ app.MapGet("/ui/background/{index:int}", async (
         var realmModel = await realmDb.FindByNameAsync(realm, ct);
         var realmResult = svc.GetRealmBackground(index, realmModel?.Appearance);
         if (realmResult is not null)
-            return Results.File(realmResult.Value.data, realmResult.Value.mime);
+            return IdentityServer.Net.Services.SafeImageResult.From(realmResult.Value.data);
         // Fall through to global background
     }
     var result = await svc.GetBackgroundAsync(index);
-    return result is null ? Results.NotFound() : Results.File(result.Value.data, result.Value.mime);
+    return IdentityServer.Net.Services.SafeImageResult.From(result?.data);
 }).AllowAnonymous();
 
 app.MapGet("/ui/client-logo/{clientId}", async (string clientId, IdentityServerNET.Abstractions.DbContext.IClientDbContext clientDb) =>
 {
     var client = await clientDb.FindClientByIdAsync(clientId);
     if (client is null || !client.HasLogoImage) return Results.NotFound();
-    return Results.File(Convert.FromBase64String(client.LogoBase64!), client.LogoMimeType ?? "image/png");
+    byte[] logo;
+    try { logo = Convert.FromBase64String(client.LogoBase64!); }
+    catch (FormatException) { return Results.NotFound(); }
+    // Content-Type from the image bytes only - the stored LogoMimeType is whatever the uploading
+    // browser (or an import) claimed and must not be echoed back.
+    return IdentityServer.Net.Services.SafeImageResult.From(logo);
 }).AllowAnonymous();
 //app.MapControllerRoute(
 //        name: "login",

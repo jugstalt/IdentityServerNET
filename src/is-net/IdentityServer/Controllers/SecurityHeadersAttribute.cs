@@ -15,6 +15,19 @@ namespace IdentityServer;
 // each controller and never covered the Admin area or the Identity account pages at all.
 public class SecurityHeadersAttribute : ActionFilterAttribute
 {
+    // https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy
+    // script-src 'self' WITHOUT 'unsafe-inline': every script lives in wwwroot (js/*.js, lib/*), data is handed
+    // over via data-* attributes and event handlers are attached from script (no <script> blocks, no on*="..."
+    // attributes, no javascript: links in any view). Any future HTML injection therefore can't execute script.
+    // Keep it that way: do NOT add inline scripts/handlers to views - put them in a wwwroot/js file instead.
+    // style-src still needs 'unsafe-inline': views use inline style="..." attributes and <style> blocks, and
+    // ASP.NET Core's validation summary renders <li style="display:none">. Without it they silently inherit
+    // default-src 'self' and browsers ignore them (looks like a rendering bug, not a CSP block).
+    // img-src data: is required for Bootstrap SVG checkmarks, inline SVG icons in CSS background-image and the
+    // login captcha image.
+    public const string ContentSecurityPolicy =
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; sandbox allow-forms allow-same-origin allow-scripts; base-uri 'self';";
+
     public override void OnResultExecuting(ResultExecutingContext context)
     {
         var result = context.Result;
@@ -32,16 +45,7 @@ public class SecurityHeadersAttribute : ActionFilterAttribute
                 context.HttpContext.Response.Headers.Append("X-Frame-Options", "SAMEORIGIN");
             }
 
-            // https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy
-            // script-src/style-src need 'unsafe-inline': this app's Razor views rely throughout on
-            // inline <script> blocks (e.g. the 2FA QR code setup, the admin user search/filter) and
-            // inline style="..." attributes (e.g. the ASP.NET Core validation-summary placeholder
-            // <li style="display:none">). Without an explicit 'unsafe-inline' here they silently
-            // inherit the stricter default-src 'self' instead - browsers then ignore every inline
-            // style/script rather than erroring, so the breakage isn't obvious: it looks like a rendering
-            // bug (a hidden validation-summary <li> reappearing as a bullet) rather than a CSP block.
-            // img-src data: is required for Bootstrap SVG checkmarks and inline SVG icons used in CSS background-image
-            var csp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; sandbox allow-forms allow-same-origin allow-scripts; base-uri 'self';";
+            var csp = ContentSecurityPolicy;
             // also consider adding upgrade-insecure-requests once you have HTTPS in place for production
             //csp += "upgrade-insecure-requests;";
             // also an example if you need client images to be displayed from twitter

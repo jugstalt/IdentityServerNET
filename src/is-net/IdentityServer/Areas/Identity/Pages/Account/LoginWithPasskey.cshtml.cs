@@ -6,6 +6,7 @@ using IdentityServer4.Services;
 using IdentityServerNET.Abstractions.DbContext;
 using IdentityServerNET.Models;
 using IdentityServerNET.Models.Extensions;
+using IdentityServerNET.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -90,6 +91,15 @@ public class LoginWithPasskeyModel : PageModel
 
         var user = assertResult.User;
 
+        // PerformPasskeyAssertionAsync does not run Identity's pre-sign-in checks (lockout etc.).
+        if (!await _signInManager.CanSignInAsync(user) || await _userManager.IsLockedOutAsync(user))
+        {
+            await HttpContext.SignOutAsync(IdentityConstants.TwoFactorUserIdScheme);
+            _logger.LogWarning("User '{UserId}' is locked out or not allowed to sign in (passkey second factor).", user.Id);
+            await _events.RaiseAsync(new UserLoginFailureEvent(user.UserName, "account locked out"));
+            return RedirectToPage("./Lockout");
+        }
+
         // Realm guard — verify the user is allowed to access this client before signing in.
         var context = await _interaction.GetAuthorizationContextAsync(returnUrl);
         if (!await IsUserAllowedForClientAsync(user, context?.Client))
@@ -120,19 +130,6 @@ public class LoginWithPasskeyModel : PageModel
         return Content(json, "application/json");
     }
 
-    private async Task<bool> IsUserAllowedForClientAsync(ApplicationUser user, Client? client)
-    {
-        if (_realmDb is null || client?.ClientId.HasRealm() != true)
-            return true;
-
-        var email = string.IsNullOrEmpty(user.Email) ? user.UserName : user.Email;
-        if (string.IsNullOrEmpty(email)) return false;
-
-        int at = email!.LastIndexOf('@');
-        if (at <= 0 || at == email.Length - 1) return false;
-
-        var domain = email.Substring(at + 1).ToLowerInvariant();
-        var realm = await _realmDb.FindByDomainAsync(domain, CancellationToken.None);
-        return client.ClientAllowsUser(realm?.Name, domain);
-    }
+    private Task<bool> IsUserAllowedForClientAsync(ApplicationUser user, Client? client)
+        => RealmLoginGuard.IsUserAllowedForClientAsync(_realmDb, user, client);
 }

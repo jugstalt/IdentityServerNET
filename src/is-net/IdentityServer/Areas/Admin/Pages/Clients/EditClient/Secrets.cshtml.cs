@@ -1,4 +1,5 @@
-﻿using Duende.IdentityModel;
+﻿using IdentityServerNET.Models.Extensions;
+using Duende.IdentityModel;
 using IdentityServer4.Models;
 using IdentityServerNET.Abstractions.DbContext;
 using IdentityServerNET.Exceptions;
@@ -57,17 +58,28 @@ public class SecretsModel : EditClientPageModel
                     inputSecret = inputSecret.ParseCertBase64String();
                     break;
                 case IdentityServerNET.IdentityServerConstants.SecretTypes.SecretsVaultSecret:
+                    // H4: a client may only reference a locker of its own realm
+                    if (!SecretsVaultNames.TryParsePath(inputSecret, out string lockerName, out _, out _) ||
+                        !SecretsVaultNames.IsLockerAccessibleForClient(lockerName, this.CurrentClient?.ClientId))
+                    {
+                        throw new StatusMessageException("Invalid secrets vault path. Use locker/secret[/version] with a locker of the client's realm.");
+                    }
+
                     try
                     {
                         var secretsVersion = await _secretsVaultManager.GetSecretVersion(inputSecret);
                         if (secretsVersion == null)
                         {
-                            throw new StatusMessageException($"Secret with path {inputSecret} not exits in secrets vault");
+                            throw new StatusMessageException("Secret not found in secrets vault");
                         }
                     }
-                    catch (Exception ex)
+                    catch (StatusMessageException)
                     {
-                        throw new StatusMessageException(ex.Message);
+                        throw;
+                    }
+                    catch (Exception)
+                    {
+                        throw new StatusMessageException("Unable to resolve secret in secrets vault");
                     }
 
                     break;
@@ -100,7 +112,7 @@ public class SecretsModel : EditClientPageModel
         , successMessage: "Secrets updated successfully");
     }
 
-    async public Task<IActionResult> OnGetRemoveAsync(string id, int secretIndex, string secretHash)
+    async public Task<IActionResult> OnPostRemoveAsync(string id, int secretIndex, string secretHash)
     {
         return await SecureHandlerAsync(async () =>
         {

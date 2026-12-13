@@ -27,7 +27,7 @@
                     <li class="action-list-item">
                         <div class="@ColorScheme.LeftIcon(icon)"></div>
                         <span class="action-list-text">@scope</span>
-                        <a class="action-btn action-btn-remove"
+                        <a data-post-link class="action-btn action-btn-remove"
                            asp-page-handler="Remove"
                            asp-route-id="@Model.CurrentClient.ClientId"
                            asp-route-scopeName="@scope"
@@ -63,7 +63,7 @@
                             _ => "edit-text"
                         };
                         <li class="ui-list-item">
-                            <a asp-page-handler="Add"
+                            <a data-post-link asp-page-handler="Add"
                                asp-route-id="@Model.CurrentClient.ClientId"
                                asp-route-scopeName="@resourceScope.Name">
                                 <div class="@ColorScheme.LeftIcon(icon)"></div>
@@ -82,3 +82,5 @@
         }
     </div>
 </div>
+@* antiforgery token for data-post-link actions (see is-net-ui.js) *@
+@Html.AntiForgeryToken()

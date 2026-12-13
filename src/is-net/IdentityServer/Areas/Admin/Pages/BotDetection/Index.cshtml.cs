@@ -35,7 +35,7 @@ public class IndexModel : SecurePageModel
         return Page();
     }
 
-    async public Task<IActionResult> OnGetClearUserAsync(string key)
+    async public Task<IActionResult> OnPostClearUserAsync(string key)
     {
         return await SecureHandlerAsync(async () =>
         {
@@ -50,7 +50,7 @@ public class IndexModel : SecurePageModel
         successMessage: $"Cleared '{key}'.");
     }
 
-    async public Task<IActionResult> OnGetClearIpAsync(string key)
+    async public Task<IActionResult> OnPostClearIpAsync(string key)
     {
         return await SecureHandlerAsync(async () =>
         {

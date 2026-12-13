@@ -11,6 +11,19 @@
 
 <partial name="_StatusMessage" for="StatusMessage" />
 
+@{
+    string Area(bool allowed, string name, string role)
+        => allowed ? name : $"{name} (not available - requires {role})";
+}
+<div class="alert alert-info" style="font-size:.9em">
+    Available areas for your account:
+    <strong>@Area(Model.Sections.Users, "Users", "user-administrator")</strong>,
+    <strong>@Area(Model.Sections.Roles, "Roles", "role-administrator")</strong>,
+    <strong>@Area(Model.Sections.Clients, "Clients", "client-administrator")</strong>,
+    <strong>@Area(Model.Sections.Resources, "Resources", "resource-administrator")</strong>.
+    Areas you are not allowed to administer are left out of the export and skipped on import.
+</div>
+
 <div class="row">
 
     <div class="col-md-5">
@@ -31,12 +44,27 @@
             </p>
         }
         <p class="text-muted" style="font-size:.85em">
-            Password hashes are included in the export. Passkeys are exported but will
-            <strong>not work</strong> on a different domain (WebAuthn is domain-bound).
+            By default, <strong>no credentials</strong> are exported: password hashes, security stamps,
+            2FA authenticator keys / recovery codes and failed-login counters are removed - imported
+            users have to set a new password. Passkeys are exported but will <strong>not work</strong>
+            on a different domain (WebAuthn is domain-bound).
         </p>
-        <a asp-page="./Index" asp-page-handler="Export" class="btn btn-primary">
-            &#8659; Download Export
-        </a>
+        <form method="get" asp-page="./Index">
+            <input type="hidden" name="handler" value="Export" />
+            @if (Model.IsSystemAdmin)
+            {
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" name="includeSensitive" value="true" id="includeSensitive" />
+                    <label class="form-check-label" for="includeSensitive">
+                        Include credentials (password hashes, security stamps, 2FA keys) -
+                        <span class="text-danger">handle the file like a password database</span>
+                    </label>
+                </div>
+            }
+            <button type="submit" class="btn btn-primary" @(Model.Sections.Any ? "" : "disabled")>
+                &#8659; Download Export
+            </button>
+        </form>
     </div>
 
     <div class="col-md-7">
@@ -44,6 +72,7 @@
         <p>
             Upload a JSON file previously exported from an IdentityServer instance.
             Existing entries are <strong>skipped</strong> — nothing is overwritten.
+            Imported users get a new security stamp; 2FA data is only taken over by the system administrator.
         </p>
 
         <form method="post" asp-page-handler="Import" enctype="multipart/form-data">
@@ -96,6 +125,30 @@
                         }
                     </tbody>
                 </table>
+                @if (importSummary.SkippedSections.Count > 0)
+                {
+                    <div class="alert alert-warning">
+                        <strong>Areas skipped (missing admin role):</strong>
+                        <ul class="mb-0 mt-1">
+                            @foreach (var skipped in importSummary.SkippedSections)
+                            {
+                                <li>@skipped</li>
+                            }
+                        </ul>
+                    </div>
+                }
+                @if (importSummary.Rejected.Count > 0)
+                {
+                    <div class="alert alert-warning">
+                        <strong>Not imported (not permitted for the target realm):</strong>
+                        <ul class="mb-0 mt-1">
+                            @foreach (var rejected in importSummary.Rejected)
+                            {
+                                <li>@rejected</li>
+                            }
+                        </ul>
+                    </div>
+                }
                 @if (importSummary.Errors.Count > 0)
                 {
                     <div class="alert alert-warning">
@@ -119,6 +172,10 @@
 <div class="row">
     <div class="col-md-5">
         <h4>User CSV Import</h4>
+        @if (!Model.Sections.Users)
+        {
+            <p class="text-danger">Requires the user-administrator role.</p>
+        }
         <p>
             Import users from a semicolon-separated CSV file. Only users are imported —
             existing users (matched by email) are skipped.

@@ -105,7 +105,7 @@ public class RoleUsersModel : EditRolePageModel
         , onException: (ex) => Page());
     }
 
-    async public Task<IActionResult> OnGetRemoveAsync(string id, string userId)
+    async public Task<IActionResult> OnPostRemoveAsync(string id, string userId)
     {
         return await SecureHandlerAsync(async () =>
         {

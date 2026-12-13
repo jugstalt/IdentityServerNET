@@ -57,7 +57,7 @@ public class UserRolesModel : EditUserPageModel
         return Page();
     }
 
-    async public Task<IActionResult> OnGetRemoveAsync(string id, string roleName)
+    async public Task<IActionResult> OnPostRemoveAsync(string id, string roleName)
     {
         return await SecureHandlerAsync(async () =>
         {
@@ -79,7 +79,7 @@ public class UserRolesModel : EditUserPageModel
         , successMessage: $"Role {roleName} removed");
     }
 
-    async public Task<IActionResult> OnGetAddAsync(string id, string roleName)
+    async public Task<IActionResult> OnPostAddAsync(string id, string roleName)
     {
         return await SecureHandlerAsync(async () =>
         {

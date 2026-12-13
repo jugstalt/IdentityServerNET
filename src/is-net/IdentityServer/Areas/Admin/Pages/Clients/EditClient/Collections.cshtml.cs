@@ -1,8 +1,12 @@
 using IdentityServerNET.Abstractions.DbContext;
+using IdentityServerNET.Exceptions;
+using IdentityServerNET.Models.Extensions;
 using IdentityServerNET.Models.IdentityServerWrappers;
 using Microsoft.AspNetCore.Mvc;
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 
 namespace IdentityServer.Areas.Admin.Pages.Clients.EditClient;
@@ -41,15 +45,49 @@ public class CollectionsModel : EditClientPageModel
                                    .Where(v => !String.IsNullOrEmpty(v))
                                    .ToArray();
 
-            var propertyInfo = typeof(ClientModel).GetProperty(Input.PropertyName);
-            if (propertyInfo != null)
+            // Only the string collections offered on this page may be written: without this check any
+            // property name could be posted (e.g. AllowedScopes/AllowedGrantTypes, which have their own,
+            // realm-aware pages) and bypass those pages' checks.
+            var propertyInfo = GetEditableCollectionProperty(Input.PropertyName);
+            if (propertyInfo == null)
             {
-                propertyInfo.SetValue(this.CurrentClient, values);
-                await _clientDb.UpdateClientAsync(this.CurrentClient, new[] { Input.PropertyName });
+                throw new StatusMessageException("Invalid property");
             }
+
+            var validationError = CollectionValueValidation.Validate(propertyInfo.Name, values);
+            if (validationError != null)
+            {
+                throw new StatusMessageException(validationError);
+            }
+
+            propertyInfo.SetValue(this.CurrentClient, values);
+            await _clientDb.UpdateClientAsync(this.CurrentClient, new[] { propertyInfo.Name });
         }
         , onFinally: () => RedirectToPage(new { id = Input.ClientId })
         , successMessage: $"{Input.PropertyName} successfully updated");
+    }
+
+    /// <summary>
+    /// The string-collection properties of <see cref="ClientModel"/> editable on this page
+    /// (the same set the view renders).
+    /// </summary>
+    static public bool IsEditableCollectionProperty(PropertyInfo field)
+        => field != null &&
+           !InputModel.IgnoredProperties.Contains(field.Name) &&
+           field.CanWrite && field.CanRead &&
+           (field.PropertyType == typeof(string[]) ||
+            field.PropertyType == typeof(ICollection<string>) ||
+            field.PropertyType == typeof(IEnumerable<string>));
+
+    static public PropertyInfo GetEditableCollectionProperty(string propertyName)
+    {
+        if (String.IsNullOrEmpty(propertyName))
+        {
+            return null;
+        }
+
+        var propertyInfo = typeof(ClientModel).GetProperty(propertyName, BindingFlags.Public | BindingFlags.Instance);
+        return IsEditableCollectionProperty(propertyInfo) ? propertyInfo : null;
     }
 
     [BindProperty]
@@ -60,6 +98,7 @@ public class CollectionsModel : EditClientPageModel
         public string ClientId { get; set; }
         public string PropertyName { get; set; }
         public string PropertyValue { get; set; }
-        public string[] IgnoreProperties => new string[] { "AllowedGrantTypes", "AllowedScopes" };
+        public string[] IgnoreProperties => IgnoredProperties;
+        static internal readonly string[] IgnoredProperties = new string[] { "AllowedGrantTypes", "AllowedScopes" };
     }
 }

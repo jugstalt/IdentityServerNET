@@ -40,6 +40,38 @@ public class SecurityHeadersAttributeTests
     }
 
     [Fact]
+    public void Csp_ScriptSrc_DoesNotAllowInlineScript()
+    {
+        var context = CreateContext(new PageResult());
+
+        new SecurityHeadersAttribute().OnResultExecuting(context);
+
+        foreach (var header in new[] { "Content-Security-Policy", "X-Content-Security-Policy" })
+        {
+            var scriptSrc = GetDirective(context.HttpContext.Response.Headers[header].ToString(), "script-src");
+            Assert.Equal("script-src 'self'", scriptSrc);
+        }
+    }
+
+    [Fact]
+    public void Csp_KeepsStyleSrcAndImgSrc()
+    {
+        var context = CreateContext(new ViewResult());
+
+        new SecurityHeadersAttribute().OnResultExecuting(context);
+
+        var csp = context.HttpContext.Response.Headers["Content-Security-Policy"].ToString();
+        Assert.Equal("style-src 'self' 'unsafe-inline'", GetDirective(csp, "style-src"));
+        Assert.Equal("img-src 'self' data:", GetDirective(csp, "img-src"));
+        Assert.Equal("default-src 'self'", GetDirective(csp, "default-src"));
+        Assert.Equal("object-src 'none'", GetDirective(csp, "object-src"));
+    }
+
+    private static string GetDirective(string csp, string name)
+        => csp.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+              .Single(d => d == name || d.StartsWith(name + " ", StringComparison.Ordinal));
+
+    [Fact]
     public void ViewResult_StillReceivesSecurityHeaders()
     {
         var context = CreateContext(new ViewResult());
@@ -62,9 +94,8 @@ public class SecurityHeadersAttributeTests
     [Fact]
     public void DoesNotOverwrite_AnAlreadySetHeader()
     {
-        // Mirrors AccountController's captcha-image action, which sets a deliberately looser CSP
-        // (allowing data: URIs) before the result-executing filter runs - the global filter must not
-        // clobber that with the stricter default.
+        // An action may set its own CSP before the result-executing filter runs (IdentityServer4 endpoints
+        // such as form_post do) - the global filter must not clobber that with the default.
         var context = CreateContext(new PageResult());
         context.HttpContext.Response.Headers["Content-Security-Policy"] = "default-src 'self' data:;";
 

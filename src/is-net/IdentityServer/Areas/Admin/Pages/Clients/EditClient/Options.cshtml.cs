@@ -18,7 +18,7 @@ public class OptionsModel : EditClientPageModel
         return Page();
     }
 
-    async public Task<IActionResult> OnGetSetAsync(string id, string option, bool value)
+    async public Task<IActionResult> OnPostSetAsync(string id, string option, bool value)
     {
         return await SecureHandlerAsync(async () =>
         {

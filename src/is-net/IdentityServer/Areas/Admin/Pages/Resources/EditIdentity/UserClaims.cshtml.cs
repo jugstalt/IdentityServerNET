@@ -27,7 +27,7 @@ public class UserClaimsModel : EditIdentityResourcePageModel
         return Page();
     }
 
-    async public Task<IActionResult> OnGetRemoveAsync(string id, string userClaim)
+    async public Task<IActionResult> OnPostRemoveAsync(string id, string userClaim)
     {
         return await SecureHandlerAsync(async () =>
         {

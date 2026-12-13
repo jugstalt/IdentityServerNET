@@ -78,6 +78,10 @@ public class IndexModel : SecurePageModel
                 Name = CreateLockerInput.Name.AddRealmNamespace(realm),
                 Description = CreateLockerInput.Description
             };
+            if (!SecretsVaultNames.IsValidLockerName(locker.Name))
+            {
+                throw new StatusMessageException($"Type a valid locker name.");
+            }
             await _secretsVaultDb.CreateLockerAsync(locker, CancellationToken.None);
 
             lockerName = locker.Name;

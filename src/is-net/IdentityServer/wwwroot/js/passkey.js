@@ -175,14 +175,7 @@
             });
         }
 
-        // Remove buttons: data-confirm replaces onclick="return confirm(...)"
-        document.querySelectorAll('[data-confirm]').forEach(function (btn) {
-            btn.addEventListener('click', function (e) {
-                if (!confirm(this.dataset.confirm)) {
-                    e.preventDefault();
-                }
-            });
-        });
+        // Remove buttons (data-confirm) are handled globally by is-net-ui.js
 
     });
 

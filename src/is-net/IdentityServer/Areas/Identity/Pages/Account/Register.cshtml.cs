@@ -3,6 +3,7 @@ using IdentityServerNET.Abstractions.DbContext;
 using IdentityServerNET.Extensions;
 using IdentityServerNET.Models;
 using IdentityServerNET.Models.UserInteraction;
+using IdentityServerNET.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -145,6 +146,30 @@ public class RegisterModel : PageModel
                 user.Claims.Add(new Claim("company", Input.Company));
             }
 
+            // Password policy first: its errors are independent of whether the address is taken, so
+            // they get the same answer for a new and an existing address (no enumeration).
+            var passwordErrors = await AccountMails.ValidatePasswordAsync(_userManager, user, Input.Password);
+            if (passwordErrors.Count > 0)
+            {
+                foreach (var error in passwordErrors)
+                {
+                    ModelState.AddModelError(string.Empty, error.Description);
+                }
+                return Page();
+            }
+
+            // Existing account: never say so on the page - the mailbox owner gets a mail instead and
+            // the caller sees the same "check your inbox" page as for a new registration.
+            var existingUser = await AccountMails.FindExistingAccountAsync(_userManager, Input.Email);
+            if (existingUser != null)
+            {
+                // Comparable work to the new-account path (which hashes the password), so the
+                // response time doesn't reveal the existing account either.
+                _userManager.PasswordHasher.HashPassword(user, Input.Password);
+
+                return await AnswerExistingAccountAsync(existingUser);
+            }
+
             if (userDbContext is IUserDbContextPreActions)
             {
                 user = await ((IUserDbContextPreActions)userDbContext).PreCreateAsync(user, new System.Threading.CancellationToken());
@@ -155,16 +180,7 @@ public class RegisterModel : PageModel
             {
                 _logger.LogInformation("User created a new account with password.");
 
-                var code = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-                code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code));
-                var callbackUrl = Url.Page(
-                    "/Account/ConfirmEmail",
-                    pageHandler: null,
-                    values: new { area = "Identity", userId = user.Id, code = code },
-                    protocol: Request.Scheme);
-
-                await _emailSender.SendEmailAsync(Input.Email, "Confirm your email",
-                    $"Please confirm your account by <a href='{HtmlEncoder.Default.Encode(callbackUrl)}'>clicking here</a>.");
+                await AccountMails.SendConfirmationAsync(_userManager, _emailSender, Url, user);
 
                 if (_userManager.Options.SignIn.RequireConfirmedAccount)
                 {
@@ -176,14 +192,41 @@ public class RegisterModel : PageModel
                     return LocalRedirect(returnUrl);
                 }
             }
-            foreach (var error in result.Errors)
+
+            // Lost a race against a concurrent registration of the same address: same answer as above.
+            if (AccountMails.RevealsExistingAccount(result.Errors))
+            {
+                existingUser = await AccountMails.FindExistingAccountAsync(_userManager, Input.Email);
+                if (existingUser != null)
+                {
+                    return await AnswerExistingAccountAsync(existingUser);
+                }
+            }
+
+            foreach (var error in result.Errors.Where(e => !AccountMails.RevealsExistingAccount(new[] { e })))
             {
                 ModelState.AddModelError(string.Empty, error.Description);
+            }
+            if (ModelState.ErrorCount == 0)
+            {
+                ModelState.AddModelError(string.Empty, "Registration failed.");
             }
         }
 
 
         // If we got this far, something failed, redisplay form
         return Page();
+    }
+
+    private async Task<IActionResult> AnswerExistingAccountAsync(ApplicationUser existingUser)
+    {
+        _logger.LogInformation("Registration attempt for an existing account; notifying the mailbox owner.");
+
+        await AccountMails.NotifyExistingAccountAsync(_userManager, _emailSender, Url, existingUser, Input.Email);
+
+        // Identical to the new-account answer when account confirmation is required (the default:
+        // Program.cs sets RequireConfirmedAccount = true). Without required confirmation a new
+        // account is signed in directly, which an existing one can't be - that mode can't hide it.
+        return RedirectToPage("RegisterConfirmation", new { email = Input.Email });
     }
 }

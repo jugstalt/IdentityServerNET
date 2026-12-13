@@ -41,8 +41,9 @@ public class EmailSenderProxy : IEmailSender
     {
         var templateName = subject switch
         {
-            "Confirm your email" => "confirm-email",
+            AccountMails.ConfirmEmailSubject => "confirm-email",
             "Reset Password"     => "reset-password",
+            AccountMails.AccountExistsSubject => "account-exists",
             _                    => "generic"
         };
 

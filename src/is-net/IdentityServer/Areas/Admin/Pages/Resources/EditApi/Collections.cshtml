@@ -10,11 +10,7 @@
     <partial name="_StatusMessage" model="Model.StatusMessage" />
     @foreach (var field in typeof(IdentityServerNET.Models.IdentityServerWrappers.ApiResourceModel).GetProperties())
     {
-        if (!Model.Input.IgnoreProperties.Contains(field.Name) &&
-            field.CanWrite && field.CanRead &&
-           (field.PropertyType == typeof(string[]) ||
-            field.PropertyType == typeof(ICollection<string>) ||
-            field.PropertyType == typeof(IEnumerable<string>)))
+        if (IdentityServer.Areas.Admin.Pages.Resources.EditApi.CollectionsModel.IsEditableCollectionProperty(field))
         {
             var name = field.Name;
             var count = field.GetValue(Model.CurrentApiResource) == null ? 0 : ((IEnumerable<string>)field.GetValue(Model.CurrentApiResource)).Count();
@@ -26,12 +22,12 @@
             <input type="hidden" name="Input.PropertyName" value="@field.Name" />
             <label>@($"{ field.Name }[{ count }]")</label>
 
-            @{ string values = String.Join("\n", (IEnumerable<string>)field.GetValue(Model.CurrentApiResource)); }
+            @{ string values = String.Join("\n", (IEnumerable<string>)field.GetValue(Model.CurrentApiResource) ?? Enumerable.Empty<string>()); }
 
             <div class="form-group">
                 <textarea name="Input.PropertyValue"
                           class="form-control"
-                          rows="@Math.Max(2, count + 2)">@Html.Raw(values)</textarea>
+                          rows="@Math.Max(2, count + 2)">@values</textarea>
             </div>
 
             <button type="submit" class="btn btn-primary">Update @field.Name</button>

@@ -23,7 +23,7 @@
                             <strong>@dt.ToShortDateString() @dt.ToLongTimeString()</strong>
                             <small><a href="~/api/secretsvault?v=1.0&path=@versionPath">@versionPath</a></small>
                         </span>
-                        <a class="action-btn action-btn-remove"
+                        <a data-post-link class="action-btn action-btn-remove"
                            asp-page-handler="Remove"
                            asp-route-id="@Model.CurrentSecret.Name"
                            asp-route-locker="@Model.LockerName"
@@ -51,3 +51,5 @@
         <partial name="_createRandomSecretPartial" />
     </div>
 </div>
+@* antiforgery token for data-post-link actions (see is-net-ui.js) *@
+@Html.AntiForgeryToken()

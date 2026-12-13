@@ -86,6 +86,24 @@ public class ProfileService : IProfileService
             return;
         }
 
+        // Locked-out users (admin lock or failed-attempt lockout) must not obtain tokens through an
+        // existing SSO session, refresh tokens or ROPC - sign-in is not the only way to get a token.
+        if (await _userManager.IsLockedOutAsync(user))
+        {
+            context.IsActive = false;
+            return;
+        }
+
+        // A pending forced password change (one-time password set by an admin) blocks every token
+        // issuance until the user has chosen a new password. The interactive authorize flow is
+        // redirected to the change-password page by MustChangePasswordMiddleware before it gets
+        // here; non-interactive flows (ROPC, refresh tokens) are rejected intentionally.
+        if (user.MustChangePassword)
+        {
+            context.IsActive = false;
+            return;
+        }
+
         // Cross-realm guard: a user may only obtain tokens for a client of its own realm, unless
         // the client explicitly allows the user's e-mail domain (AllowedUserDomains). Global
         // clients (no realm suffix) are usable by everyone. The user's realm is derived from its

@@ -112,7 +112,7 @@ public class ExportPagesRealmScopingTests
         var exportTarget = new FakeExportClientDb();
         var page = new ExportClientDbModel(scopedSource, exportTarget, new FakeRealmContext("xyz"));
 
-        await page.OnGetAsync();
+        await page.OnPostAsync();
 
         Assert.Equal(new[] { "app@xyz" }, exportTarget.Exported.Select(c => c.ClientId));
     }
@@ -132,7 +132,7 @@ public class ExportPagesRealmScopingTests
         var exportTarget = new FakeExportClientDb();
         var page = new ExportClientDbModel(scopedSource, exportTarget, new FakeRealmContext(null));
 
-        await page.OnGetAsync();
+        await page.OnPostAsync();
 
         Assert.Equal(new[] { "global-client" }, exportTarget.Exported.Select(c => c.ClientId));
     }
@@ -160,7 +160,7 @@ public class ExportPagesRealmScopingTests
         var exportTarget = new FakeExportResourceDb();
         var page = new ExportResourceDbModel(scopedSource, exportTarget, new FakeRealmContext("xyz"));
 
-        await page.OnGetAsync();
+        await page.OnPostAsync();
 
         Assert.Equal(new[] { "api@xyz" }, exportTarget.ExportedApis.Select(a => a.Name));
         Assert.Equal(new[] { "identity@xyz" }, exportTarget.ExportedIdentities.Select(i => i.Name));
@@ -177,7 +177,7 @@ public class ExportPagesRealmScopingTests
         var exportTarget = new FakeExportResourceDb();
         var page = new ExportResourceDbModel(scopedSource, exportTarget, new FakeRealmContext(null));
 
-        await page.OnGetAsync();
+        await page.OnPostAsync();
 
         Assert.Equal(
             new[] { "api@xyz", "global-api" },

@@ -5,6 +5,29 @@ With **Payload Signing**, any payload (dictionary) can be packaged into a JWT to
 The token can be created either through the *Admin page* or via an API call from an 
 authorized client.
 
+.. important::
+
+    **Restrictions (since v7, security fix C1)**
+
+    * Reserved protocol and authorization claims can't be signed: e.g. ``iss``, ``sub``, ``aud``,
+      ``exp``, ``nbf``, ``iat``, ``jti``, ``scope``, ``scp``, ``client_id`` (and every ``client_*``),
+      ``azp``, ``role``, ``roles``, ``groups``, ``amr``, ``acr``, ``idp``, ``auth_time``, ``sid``,
+      ``cnf``, ``act``, ``realm``. Claim names may only contain letters, digits, ``_``, ``-`` and ``.``
+      (no URI claim types). Such requests return ``success=false``.
+    * The lifetime must be between 1 second and ``IdentityServer:Signing:MaxLifetimeSeconds``
+      (default: ``86400`` = 24 h).
+    * Interactive (cookie) calls of ``/api/signing`` require the global role
+      ``identityserver-signing-administrator`` and are refused when ``DenySigningUI`` is set.
+    * API clients (Bearer) need a genuine **access token** (JWT header ``typ=at+jwt``, claim
+      ``client_id``) with audience ``signing-api`` **and** the scope ``signing-api``. Tokens without
+      the scope get ``403``; other token types get ``401``.
+    * Signed payload tokens carry the JWT header ``typ=custom+jwt`` (previously ``at+jwt``). They are
+      no access tokens: the Secrets Vault API and the Signing API reject them (``401``).
+      Validators that explicitly expected ``typ=at+jwt`` for payload tokens must accept
+      ``custom+jwt`` instead (``SigningApiClient.GetValidated*`` does not check ``typ``).
+    * The token issuer is always the IdentityServer issuer URI (it used to be derived from the request
+      host or even the ``X-Forwarded-For`` header).
+
 Creating a JWT Token via the Admin Page
 ---------------------------------------
 

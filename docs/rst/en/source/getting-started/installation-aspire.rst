@@ -411,7 +411,8 @@ container, dev seeding can be configured in ``appsettings.Development.json``
 inside the IdentityServer project.
 
 ``DevMigrationService`` reads the ``IdentityServer:Migrations`` section at startup
-in *Development* mode and automatically creates clients, resources, roles, and users —
+in *Development* mode (or in any environment when ``IdentityServer:Migrations:Enabled``
+is ``true``) and automatically creates clients, resources, roles, and users —
 only when an in-memory or fresh database is used.
 
 .. code:: json
@@ -470,5 +471,6 @@ only when an in-memory or fresh database is used.
 .. note::
 
     ``Migrations`` (with a capital M) is the correct key name as of the current version.
-    This section is only applied in *Development* mode — production databases are never
-    modified by this configuration.
+    This section is only applied in *Development* mode, or when
+    ``IdentityServer:Migrations:Enabled`` is ``true`` (``false`` disables it everywhere).
+    Existing entries are never overwritten.

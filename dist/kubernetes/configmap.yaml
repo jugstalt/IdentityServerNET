@@ -24,8 +24,14 @@ data:
 
   # ── Reverse-proxy / HTTPS termination ───────────────────────────────────────
   # Behind an ingress controller that terminates TLS:
-  IDENTITYSERVER__CONFIGURE__USEHTTPSREDIRECTION: "false"
-  IDENTITYSERVER__CONFIGURE__ADDXFORWARDEDPROTOMIDDLEWARE: "true"
+  IDENTITYSERVER__USEHTTPSREDIRECTION: "false"
+  # X-Forwarded-For/-Proto/-Host are ONLY accepted from these addresses
+  # (default: loopback). Set it to the pod network of your ingress controller
+  # and narrow it as far as possible - every pod in it can spoof client IPs.
+  IDENTITYSERVER__FORWARDEDHEADERS__KNOWNNETWORKS: "10.0.0.0/8"
+  # Requests are only accepted for the PUBLICORIGIN host and localhost.
+  # Add internal service names other pods use to call this server ("*" = off):
+  # IDENTITYSERVER__ALLOWEDHOSTS: "identityserver,identityserver.default.svc.cluster.local"
 
   # ── Cookie ──────────────────────────────────────────────────────────────────
   IDENTITYSERVER__COOKIE__NAME: "identityserver-net"
@@ -78,11 +84,17 @@ data:
   # IDENTITYSERVER__MAIL__MAILJET__FROM: "noreply@example.com"
 
   # ── Seeding (Migrations) ─────────────────────────────────────────────────────
-  # Migrations run only when ASPNETCORE_ENVIRONMENT=Development.
-  # They create missing entries on first start and never overwrite existing data.
-  # Remove ASPNETCORE_ENVIRONMENT after the first successful start, or leave it
-  # in place — subsequent runs will not modify anything that already exists.
-  ASPNETCORE_ENVIRONMENT: "Development"
+  # The server runs in Production mode; seeding is switched on explicitly with
+  # IDENTITYSERVER__MIGRATIONS__ENABLED. It creates missing entries on start and
+  # never overwrites existing data; set it to "false" once your configuration is
+  # complete.
+  #
+  # !!! SECURITY WARNING !!!
+  # Do NOT switch to ASPNETCORE_ENVIRONMENT=Development on a reachable server:
+  # Development mode shows detailed exception pages (stack traces), logs
+  # personally identifiable information (ShowPII) and sends no HSTS header.
+  ASPNETCORE_ENVIRONMENT: "Production"
+  IDENTITYSERVER__MIGRATIONS__ENABLED: "true"
 
   # Identity Resources
   IDENTITYSERVER__MIGRATIONS__IDENTITYRESOURCES__0__NAME: "openid"

@@ -6,3 +6,4 @@ How IdentityServerNET Works
    :caption: Contents:
 
    signing-certificates
+   security-headers

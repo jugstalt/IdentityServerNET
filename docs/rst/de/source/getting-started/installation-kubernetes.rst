@@ -4,6 +4,22 @@ Installation mit Kubernetes
 Die Kubernetes-Manifeste befinden sich im Repository unter
 `dist/kubernetes/ <https://github.com/jugstalt/identityserver.net/tree/master/dist/kubernetes>`_.
 
+.. warning::
+
+    **Bevor der Server erreichbar gemacht wird:**
+
+    * Die Vorlagen laufen mit ``ASPNETCORE_ENVIRONMENT=Production`` und schalten das
+      Seeding explizit mit ``IDENTITYSERVER__MIGRATIONS__ENABLED=true`` ein. **Nicht auf
+      ``Development`` umstellen**, wenn der Server erreichbar ist: Im Development-Modus
+      zeigt der Server detaillierte Fehlerseiten (Stacktraces), protokolliert
+      personenbezogene Daten (``ShowPII``) und sendet keine HSTS-Header. Läuft der Server
+      in Development mit einer nicht-lokalen ``PublicOrigin``, schreibt er eine Warnung ins Log.
+    * Keine Platzhalter (``CHANGE-ME``, ``Change-This-Password!``) übernehmen. Alle
+      Passwörter und Secrets durch lange, zufällige Werte ersetzen.
+    * ``IDENTITYSERVER__MIGRATIONS__ADMINPASSWORD`` nicht setzen, dann wird ein zufälliges
+      Admin-Passwort erzeugt und einmalig im Log ausgegeben. Dieses Einmalpasswort muss
+      beim ersten Login geändert werden. ``CHANGE-ME`` wird ignoriert (gilt als nicht gesetzt).
+
 Dateien im Überblick
 --------------------
 
@@ -74,7 +90,8 @@ kodiert sie automatisch in Base64:
     type: Opaque
     stringData:
       IDENTITYSERVER__SIGNINGCREDENTIAL__CERTPASSWORD: "Change-This-Password!"
-      IDENTITYSERVER__MIGRATIONS__ADMINPASSWORD: "Admin1234!"
+      # optional – ohne Wert wird ein Zufallspasswort erzeugt und einmalig geloggt:
+      # IDENTITYSERVER__MIGRATIONS__ADMINPASSWORD: "CHANGE-ME"
 
       # Datenbank — genau eine auskommentieren:
       # IDENTITYSERVER__CONNECTIONSTRINGS__SQLSERVER: "Server=db;..."
@@ -114,8 +131,14 @@ Die wichtigsten Werte vor dem ersten Deployment anpassen:
     IDENTITYSERVER__CONNECTIONSTRINGS__LITEDB: "/home/app/identityserver-net/is_identityserver-net.db"
 
     # Hinter einem Ingress-Controller, der TLS terminiert:
-    IDENTITYSERVER__CONFIGURE__USEHTTPSREDIRECTION: "false"
-    IDENTITYSERVER__CONFIGURE__ADDXFORWARDEDPROTOMIDDLEWARE: "true"
+    IDENTITYSERVER__USEHTTPSREDIRECTION: "false"
+    # Pod-Netz des Ingress-Controllers - nur von dort werden Forwarded-Header übernommen.
+    # Auf das Pod-CIDR des eigenen Clusters einschränken.
+    IDENTITYSERVER__FORWARDEDHEADERS__KNOWNNETWORKS: "10.0.0.0/8"
+
+Anfragen, deren Host nicht der Host von ``PublicOrigin`` (oder ``localhost``) ist, werden mit ``400`` abgelehnt.
+Interne Service-Namen, über die andere Pods den Server aufrufen, unter ``IDENTITYSERVER__ALLOWEDHOSTS`` ergänzen
+(z. B. ``identityserver``). Details: :doc:`configuration` (Abschnitt Reverse Proxy).
 
 Vollständige Liste aller verfügbaren Konfigurationsvariablen: siehe ``configmap.yaml``
 im Repository.
@@ -178,6 +201,9 @@ Server vollständig initialisiert ist:
       httpGet:
         path: /.well-known/openid-configuration
         port: 8080
+        httpHeaders:
+          - name: Host
+            value: localhost
       initialDelaySeconds: 15
       periodSeconds: 30
 
@@ -185,6 +211,9 @@ Server vollständig initialisiert ist:
       httpGet:
         path: /.well-known/openid-configuration
         port: 8080
+        httpHeaders:
+          - name: Host
+            value: localhost
       initialDelaySeconds: 10
       periodSeconds: 10
 
@@ -262,10 +291,10 @@ Migrationen (Seeding)
 
 .. note::
 
-    Migrationen werden nur ausgeführt, wenn ``ASPNETCORE_ENVIRONMENT=Development``
-    gesetzt ist. Sie legen fehlende Einträge beim ersten Start an und überschreiben
-    niemals vorhandene Daten. Danach kann die Variable entfernt oder belassen werden —
-    nachfolgende Starts verändern nichts Bestehendes.
+    Das Seeding läuft, wenn ``IDENTITYSERVER__MIGRATIONS__ENABLED=true`` gesetzt ist — in
+    jeder Umgebung, auch in Production. Ohne das Flag läuft es nur in ``Development``
+    (bisheriges Verhalten); ``false`` schaltet es überall ab. Das Seeding legt fehlende
+    Einträge beim Start an und überschreibt niemals vorhandene Daten.
 
 Das Seeding wird in der ``configmap.yaml`` konfiguriert. Alle Migrations-Werte sind
 nicht-sensibel — Ausnahme: Passwörter und Secrets gehören in die ``secret.yaml``.
@@ -276,7 +305,8 @@ Vollständiges Beispiel für ein typisches Setup:
 
 .. code:: yaml
 
-    ASPNETCORE_ENVIRONMENT: "Development"
+    ASPNETCORE_ENVIRONMENT: "Production"
+    IDENTITYSERVER__MIGRATIONS__ENABLED: "true"
 
     # Identity Resources
     IDENTITYSERVER__MIGRATIONS__IDENTITYRESOURCES__0__NAME: "openid"
@@ -314,11 +344,11 @@ Vollständiges Beispiel für ein typisches Setup:
 
 .. code:: yaml
 
-    IDENTITYSERVER__MIGRATIONS__ADMINPASSWORD: "Admin1234!"
-    IDENTITYSERVER__MIGRATIONS__APIRESOURCES__0__APISECRET: "apisecret"
-    IDENTITYSERVER__MIGRATIONS__USERS__0__PASSWORD: "Alice1234!"
-    IDENTITYSERVER__MIGRATIONS__CLIENTS__0__CLIENTSECRET: "secret"
-    IDENTITYSERVER__MIGRATIONS__CLIENTS__1__CLIENTSECRET: "secret"
+    IDENTITYSERVER__MIGRATIONS__ADMINPASSWORD: "CHANGE-ME"
+    IDENTITYSERVER__MIGRATIONS__APIRESOURCES__0__APISECRET: "CHANGE-ME"
+    IDENTITYSERVER__MIGRATIONS__USERS__0__PASSWORD: "CHANGE-ME"
+    IDENTITYSERVER__MIGRATIONS__CLIENTS__0__CLIENTSECRET: "CHANGE-ME"
+    IDENTITYSERVER__MIGRATIONS__CLIENTS__1__CLIENTSECRET: "CHANGE-ME"
 
 Passkey (WebAuthn / FIDO2)
 --------------------------
@@ -356,15 +386,21 @@ Dort erscheint ein Block ähnlich wie:
 
     ################# Setup ##################
     User admin@identityserver.net created
-    Password: Admin1234!
+    Password: <zufälliges 16-Zeichen-Passwort>
     #########################################
 
 Die Standard-Admin-E-Mail-Adresse ist ``admin@identityserver.net``.
-Wurde ``IDENTITYSERVER__MIGRATIONS__ADMINPASSWORD`` nicht gesetzt, generiert der
-Server ein zufälliges 16-Zeichen-Passwort und gibt es in den Logs aus.
+Wurde ``IDENTITYSERVER__MIGRATIONS__ADMINPASSWORD`` nicht gesetzt (empfohlen), generiert
+der Server ein zufälliges 16-Zeichen-Passwort und gibt es in den Logs aus. Es ist ein Einmalpasswort: Nach dem ersten Login wird
+auf eine Seite umgeleitet, auf der es geändert werden muss, bevor etwas anderes möglich ist.
 
 Update
 ------
+
+.. important::
+
+    Update von Version ``7.26.5001`` oder älter? Zuerst :doc:`upgrade-security-release` lesen - hinter
+    einem Ingress oder Proxy muss die Konfiguration angepasst werden.
 
 Das neueste Image laden und einen Rolling-Restart auslösen:
 

@@ -1,3 +1,4 @@
+using IdentityServerNET.Models.Extensions;
 using IdentityServerNET.Exceptions;
 using IdentityServerNET.Models;
 using IdentityServerNET.Servivces.DbContext;
@@ -26,7 +27,10 @@ public class SecretsModel : EditLockerPageModel
             LockerName = id
         };
 
-        this.VaultSecrets = await _secretsVaultDb.GetVaultSecretsAsync(id, CancellationToken.None);
+        // only list secrets of a locker that exists and belongs to the current realm
+        this.VaultSecrets = this.CurrentLocker is null
+            ? Array.Empty<VaultSecret>()
+            : await _secretsVaultDb.GetVaultSecretsAsync(this.CurrentLocker.Name, CancellationToken.None);
 
         return Page();
     }
@@ -43,7 +47,7 @@ public class SecretsModel : EditLockerPageModel
                 throw new StatusMessageException("Unable to load locker.");
             }
 
-            if (!ModelState.IsValid)
+            if (!ModelState.IsValid || !SecretsVaultNames.IsValidSecretName(Input.Name))
             {
                 throw new StatusMessageException($"Type a valid secret name.");
             }
@@ -53,7 +57,7 @@ public class SecretsModel : EditLockerPageModel
                 Name = Input.Name,
                 Description = Input.Description
             };
-            await _secretsVaultDb.CreateVaultSecretAsync(Input.LockerName, secret, CancellationToken.None);
+            await _secretsVaultDb.CreateVaultSecretAsync(this.CurrentLocker.Name, secret, CancellationToken.None);
 
             secretName = secret.Name;
         }

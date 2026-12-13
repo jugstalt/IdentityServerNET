@@ -24,7 +24,10 @@ public class ExportClientDbModel : AdminPageModel
         _realmContext = realmContext;
     }
 
-    async public Task<IActionResult> OnGetAsync()
+    // State-changing (flushes the export target): POST only (CSRF). A plain GET just goes back.
+    public IActionResult OnGet() => RedirectToPage("./Index");
+
+    async public Task<IActionResult> OnPostAsync()
     {
         // Belt-and-suspenders: IClientDbContext is always resolved to RealmScopedClientDbContext,
         // whose own GetAllClients() already filters to the caller's realm (see that class - a

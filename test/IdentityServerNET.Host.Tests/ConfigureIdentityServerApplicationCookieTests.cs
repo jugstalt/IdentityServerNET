@@ -51,11 +51,12 @@ public class ConfigureIdentityServerApplicationCookieTests
 
         Assert.True(options.Cookie.HttpOnly);
         Assert.Equal(SameSiteMode.Lax, options.Cookie.SameSite);
-        Assert.Equal(CookieSecurePolicy.SameAsRequest, options.Cookie.SecurePolicy);
+        // HTTPS PublicOrigin => always Secure, even when a TLS-terminating proxy forwards plain HTTP
+        Assert.Equal(CookieSecurePolicy.Always, options.Cookie.SecurePolicy);
     }
 
     [Fact]
-    public void SecurePolicy_Is_Forced_To_Always_When_PublicOrigin_Is_Http()
+    public void SecurePolicy_Is_SameAsRequest_When_PublicOrigin_Is_Http()
     {
         var options = Configure(new Dictionary<string, string?>
         {
@@ -64,6 +65,14 @@ public class ConfigureIdentityServerApplicationCookieTests
 
         Assert.True(options.Cookie.HttpOnly);
         Assert.Equal(SameSiteMode.Lax, options.Cookie.SameSite);
-        Assert.Equal(CookieSecurePolicy.Always, options.Cookie.SecurePolicy);
+        Assert.Equal(CookieSecurePolicy.SameAsRequest, options.Cookie.SecurePolicy);
+    }
+
+    [Fact]
+    public void SecurePolicy_Is_Framework_Default_Without_PublicOrigin()
+    {
+        var options = Configure(new Dictionary<string, string?>());
+
+        Assert.Equal(CookieSecurePolicy.SameAsRequest, options.Cookie.SecurePolicy);
     }
 }

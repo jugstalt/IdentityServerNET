@@ -18,7 +18,7 @@
                     <span class="action-list-text">@roleName</span>
                     @if (Model.IsRoleAdministrator)
                     {
-                        <a class="action-btn action-btn-remove"
+                        <a data-post-link class="action-btn action-btn-remove"
                            asp-page-handler="Remove"
                            asp-route-id="@Model.CurrentApplicationUser.Id"
                            asp-route-roleName="@roleName"
@@ -45,7 +45,7 @@
                                 <small>@role.Description</small>
                             }
                         </span>
-                        <a class="action-btn action-btn-add"
+                        <a data-post-link class="action-btn action-btn-add"
                            asp-page-handler="Add"
                            asp-route-id="@Model.CurrentApplicationUser.Id"
                            asp-route-roleName="@role.Name"
@@ -56,3 +56,5 @@
         </div>
     }
 </div>
+@* antiforgery token for data-post-link actions (see is-net-ui.js) *@
+@Html.AntiForgeryToken()

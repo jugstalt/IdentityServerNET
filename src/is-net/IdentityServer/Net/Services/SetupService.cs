@@ -76,11 +76,15 @@ public class SetupService
                         }
                 };
 
-                var adminPassword = 
-                    migration?.AdminPassword 
-                    ?? config["IdentityServer:Migrations:AdminPassword"]
-                    ?? PasswordGenerator.GenerateSecurePassword(16);
+                var adminPassword = ResolveAdminPassword(
+                    migration?.AdminPassword,
+                    config["IdentityServer:Migrations:AdminPassword"],
+                    out bool adminPasswordGenerated);
 
+                // A generated password is printed to the log (H6): force a change on first login so
+                // the logged value never stays valid. ProfileService/MustChangePasswordMiddleware
+                // block everything else until it is changed.
+                adminUser.MustChangePassword = adminPasswordGenerated;
                 adminUser.PasswordHash = passwordHasher.HashPassword(adminUser, adminPassword);
 
                 var result = userDb.CreateAsync(adminUser, CancellationToken.None).GetAwaiter().GetResult();
@@ -89,6 +93,10 @@ public class SetupService
                 {
                     Console.WriteLine($"User {userDb.DefaultAdminLogin} created");
                     Console.WriteLine($"Password: {adminPassword}");
+                    if (adminPasswordGenerated)
+                    {
+                        Console.WriteLine("(generated one-time password - must be changed at first login)");
+                    }
                 }
                 else
                 {
@@ -101,6 +109,40 @@ public class SetupService
         migration?.MigrateAsync().GetAwaiter().GetResult();
 
         Console.WriteLine("#########################################");
+    }
+
+    /// <summary>
+    /// Placeholder shipped in the deployment templates (dist/). Treated like "not set" so a template
+    /// that was copied unchanged never ends up with a publicly known admin password.
+    /// </summary>
+    public const string AdminPasswordPlaceholder = "CHANGE-ME";
+
+    /// <summary>
+    /// Resolves the initial admin password: the seeding (migration) value, then
+    /// <c>IdentityServer:Migrations:AdminPassword</c>. Empty values and the template placeholder
+    /// count as not set; then a random password is generated and <paramref name="generated"/> is true.
+    /// </summary>
+    static public string ResolveAdminPassword(string migrationPassword, string configPassword, out bool generated)
+    {
+        foreach (var candidate in new[] { migrationPassword, configPassword })
+        {
+            if (String.IsNullOrWhiteSpace(candidate))
+            {
+                continue;
+            }
+
+            if (candidate.Trim().Equals(AdminPasswordPlaceholder, StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine($"WARNING: admin password placeholder '{AdminPasswordPlaceholder}' is ignored - generating a random password.");
+                continue;
+            }
+
+            generated = false;
+            return candidate;
+        }
+
+        generated = true;
+        return PasswordGenerator.GenerateSecurePassword(16);
     }
 
     async private Task<bool> TryCreateRole(IRoleDbContext roleDb, ApplicationRole role)

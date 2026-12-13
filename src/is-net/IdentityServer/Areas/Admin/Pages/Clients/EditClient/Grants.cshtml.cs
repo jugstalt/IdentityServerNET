@@ -20,7 +20,7 @@ public class GrantsModel : EditClientPageModel
         return Page();
     }
 
-    async public Task<IActionResult> OnGetSetAsync(string id, string grant, bool remove)
+    async public Task<IActionResult> OnPostSetAsync(string id, string grant, bool remove)
     {
         return await SecureHandlerAsync(async () =>
         {

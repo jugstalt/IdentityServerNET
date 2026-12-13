@@ -415,7 +415,8 @@ direkt über Aspire gestartet wird (``builder.AddProject<Projects.IdentityServer
 kann das Dev-Seeding über ``appsettings.Development.json`` im IdentityServer-Projekt
 konfiguriert werden.
 
-Der ``DevMigrationService`` liest beim Start im *Development*-Modus den Abschnitt
+Der ``DevMigrationService`` liest beim Start im *Development*-Modus (oder in jeder
+Umgebung, wenn ``IdentityServer:Migrations:Enabled`` auf ``true`` steht) den Abschnitt
 ``IdentityServer:Migrations`` und legt automatisch Clients, Ressourcen, Rollen und
 Benutzer an — sofern eine InMemory- oder frische Datenbank verwendet wird.
 
@@ -476,4 +477,5 @@ Benutzer an — sofern eine InMemory- oder frische Datenbank verwendet wird.
 
     ``Migrations`` (mit großem M, korrekte Schreibweise) ist der gültige Schlüsselname
     ab der aktuellen Version. Dieser Abschnitt wird nur im *Development*-Modus
-    ausgewertet — produktive Datenbanken werden durch diese Konfiguration nicht verändert.
+    ausgewertet oder wenn ``IdentityServer:Migrations:Enabled`` auf ``true`` steht
+    (``false`` schaltet ihn überall ab). Vorhandene Einträge werden nie überschrieben.

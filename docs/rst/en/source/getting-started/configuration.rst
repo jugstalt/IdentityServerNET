@@ -72,11 +72,22 @@ Root Values
   This value can be omitted. In that case, the default assembly 
   ``IdentityServerNET.ServerExtension.Default`` will be used.
 
+  .. note::
+
+     Pages are delivered with the Content Security Policy ``script-src 'self'``: inline JavaScript
+     (``<script>`` blocks, ``onclick="..."``) in custom views or extensions is blocked by the browser.
+     See :doc:`../internals/security-headers`.
+
 * **ApplicationTitle:** The title of the application as displayed in the title bar.
 
 * **PublicOrigin:** The URL of *IdentityServerNET* as displayed in the browser.
   This value is required for various *IdentityServerNET* tools to function,
   such as **Secrets Vault**.
+  Links sent by e-mail (password reset, e-mail confirmation, e-mail change) are also built from
+  this value instead of the request host, which can be manipulated from outside
+  (``Host`` / ``X-Forwarded-Host`` headers). If the server is hosted under a path (e.g.
+  ``https://my-server.com/identity``), that path must be part of ``PublicOrigin``.
+  **Always set** ``PublicOrigin`` **for production installations.**
 
 * **StorageRootPath:** Here, you can specify a path where *IdentityServerNET* can store various information, such as the 
   certificates for signing tokens. Within this folder, subfolders are automatically created according to the configuration, e.g., ``storage``, ``secretsvault``, etc.
@@ -311,11 +322,23 @@ This section allows you to control which *admin tools* are available in the **Id
   another instance. Existing entries are skipped during import — nothing is ever overwritten.
   This option should only be enabled during the installation or migration phase and disabled afterwards.
 
+  Each area requires the corresponding admin role: users need ``user-administrator``, roles (and assigning
+  roles to imported users) ``role-administrator``, clients ``client-administrator`` and resources
+  ``resource-administrator`` (realm administrators: the ``role@realm`` variant). Areas the caller may not
+  administer - or that are switched off with ``DenyAdmin*`` - are left out of the export and skipped (and
+  reported) on import. Imported roles, role claims and client/API scopes that are not permitted for the
+  target realm are removed and reported.
+
   .. note::
 
-      Password hashes are included in the export and remain compatible as long as the source and target
-      instance use the same ASP.NET Identity hashing algorithm. Passkeys are exported but will not work
-      on a different domain (WebAuthn is domain-bound).
+      By default the export contains **no credentials**: password hashes, security stamps, 2FA authenticator
+      keys / recovery codes and the failed-login counter are removed (the lock state is kept), so imported
+      users have to set a new password. Only the **system administrator** can tick *Include credentials*;
+      such a file must be handled like a password database. Password hashes remain compatible as long as
+      source and target use the same ASP.NET Identity hashing algorithm.
+      On import every user gets a new security stamp; 2FA data is only taken over when the system
+      administrator imports. Passkeys are exported but will not work on a different domain (WebAuthn is
+      domain-bound).
 
 This section can be used to restrict the administrative tools. This can be useful if an **IdentityServer** instance is publicly accessible. If a public instance has no admin tools available, it enhances the security of the **IdentityServer databases**.
 Administration can, for example, be restricted to an instance that is not accessible over the internet (only intranet, etc.) and that shares the same
@@ -436,6 +459,9 @@ The following template files are supported:
 
 * ``confirm-email.html`` – Sent when a user registers and needs to confirm their email address
 * ``reset-password.html`` – Sent when a user requests a password reset
+* ``account-exists.html`` – Sent when someone tries to register with an address that already has a
+  (confirmed) account. Registration never reveals on the page whether an address exists; the owner of
+  the mailbox gets this mail instead (``{{link}}`` points to the *forgot password* page)
 * ``generic.html`` – Default template for any other emails
 
 The following placeholders are available inside templates:
@@ -622,6 +648,10 @@ Section ``RateLimiting``
         "TokenEndpoint": {
             "PermitLimit": 30,      // optional, default: 30
             "WindowSeconds": 60     // optional, default: 60
+        },
+        "AccountMail": {
+            "PermitLimit": 10,      // optional, default: 10
+            "WindowSeconds": 600    // optional, default: 600
         }
     }
 
@@ -634,27 +664,88 @@ sliding window; every other endpoint is unaffected.
   ``WindowSeconds``. Additional requests receive ``429 Too Many Requests``.
 * **WindowSeconds:** Length of the sliding window, in seconds.
 
-Section ``Configure``
----------------------
+``AccountMail`` limits ``POST`` requests to the anonymous pages that send e-mails
+(``/Identity/Account/Register``, ``/Identity/Account/ExternalLogin``, ``/Identity/Account/ForgotPassword``)
+per client IP address, using one shared bucket. Registration answers uniformly and mails the owner of an
+existing address instead, so without this limit these pages could be used to flood mailboxes.
 
-Here, the behavior of the **IdentityServerNET** application can be controlled through *middlewares*.
+Section ``Signing``
+-------------------
 
 .. code:: javascript
 
-    "Configure": {
-        "UseHttpsRedirection": "false",         // default: true
-        "AddXForwardedProtoMiddleware": "true"  // default: false
+    "Signing": {
+        "MaxLifetimeSeconds": 86400   // optional, default: 86400 (24 h)
     }
 
-* **UseHttpsRedirection:** The IdentityServer automatically redirects to HTTPS connections. When running in a *Kubernetes* cluster, this may not always 
-  be desirable. Within the cluster, the application often runs over the HTTP protocol, but it is accessible via HTTPS only through the *Ingress*.
+* **MaxLifetimeSeconds:** Maximum lifetime of a token created via the payload signing API
+  (``/api/signing``) or the **Payload Signing** admin tool. Longer requested lifetimes are rejected.
+  See :doc:`../accessories/signing` for the other restrictions of signed payload tokens.
 
-* **AddXForwardedProtoMiddleware:** **IdentityServerNET** requires access over HTTPS! If the automatic redirection is disabled using **UseHttpsRedirection**,
-  the **IdentityServer** may not work as expected. The **XForwardedProtoMiddleware** ensures that the ``X-Forwarded-Proto`` header is respected. 
-  If the **IdentityServer** is accessed in a *Kubernetes* cluster through the *Ingress* over HTTPS, the server will still function correctly, 
-  even if communication within the cluster uses HTTP.
+Section ``Migrations`` (seeding)
+--------------------------------
 
-  
+.. code:: javascript
 
+    "Migrations": {
+        "Enabled": true,            // optional, default: only in Development
+        "AdminPassword": "...",     // optional, default: random one-time password
+        // IdentityResources, ApiResources, Roles, Users, Clients ...
+    }
 
+Seeds an empty installation (admin user, resources, roles, users, clients) on startup; existing
+entries are skipped.
+
+* **Enabled:** ``true`` seeds in every environment, ``false`` never. Without a value, seeding runs
+  only when ``ASPNETCORE_ENVIRONMENT=Development``. The ``dist`` templates run as ``Production``
+  and set ``Enabled`` explicitly - never expose a server running in ``Development``.
+* **AdminPassword:** Password of the admin user created on first start. If missing, empty or the
+  placeholder ``CHANGE-ME``, a random password is generated, written to the log once and must be
+  changed at the first login.
+
+The full list of seedable entries is shown in :doc:`installation-docker-compose` and
+:doc:`installation-kubernetes`.
+
+Reverse proxy, forwarded headers and host filtering
+---------------------------------------------------
+
+.. code:: javascript
+
+    "IdentityServer": {
+        "PublicOrigin": "https://auth.example.com",
+        "UseHttpsRedirection": "false",                 // default: true
+        "ForwardedHeaders": {
+            "KnownProxies": "10.0.0.17",                // IP addresses, list or "," / ";" separated
+            "KnownNetworks": "10.0.0.0/8;172.16.0.0/12", // CIDR networks
+            "ForwardLimit": "1",                        // proxy hops to process, default: 1
+            "TrustAllProxies": "false"                  // insecure legacy behaviour, default: false
+        },
+        "AllowedHosts": "identityserver",               // additional hosts, "*" disables host filtering
+        "IssuerUri": ""                                 // default: PublicOrigin
+    }
+
+* **UseHttpsRedirection:** The IdentityServer automatically redirects to HTTPS. Behind a proxy or ingress that
+  terminates TLS (the container itself speaks HTTP) set this to ``false``.
+
+* **ForwardedHeaders:** ``X-Forwarded-For``, ``X-Forwarded-Proto`` and ``X-Forwarded-Host`` are **only** accepted
+  from trusted proxies. By default only loopback (``127.0.0.0/8``, ``::1``) is trusted. If the proxy reaches the
+  container from another address (Docker network, Kubernetes ingress controller, ...), add its address to
+  **KnownProxies** or its network to **KnownNetworks**; otherwise the server sees the proxy's IP address instead of
+  the client's (rate limiting, bot detection) and the scheme ``http`` instead of ``https``.
+  Keep the trusted networks as narrow as possible: every host in them can set arbitrary client IPs.
+  **TrustAllProxies** restores the old behaviour (headers from every client are trusted) and logs a warning at
+  startup - do not use it on a publicly reachable server.
+
+* **Host filtering:** When ``PublicOrigin`` is set, requests are only accepted if their host (after evaluating the
+  forwarded headers of a trusted proxy) is the host of ``PublicOrigin``, ``localhost``/``127.0.0.1``/``[::1]`` or an
+  entry of **AllowedHosts** (e.g. the internal service name, if other containers call the server directly;
+  wildcards such as ``*.example.com`` are allowed). Other requests receive ``400 Bad Request``.
+  ``AllowedHosts: "*"`` disables the filter. If ASP.NET Core's top-level ``AllowedHosts`` setting is configured, that
+  filter is used instead (note: it checks the raw ``Host`` header *before* forwarded headers are evaluated).
+
+* **IssuerUri:** The ``iss`` of all tokens and the discovery document. Defaults to ``PublicOrigin`` (without trailing
+  slash) and is no longer derived from the request host. Only set it if the issuer must differ from ``PublicOrigin``.
+
+* **AddXForwardedProtoMiddleware:** *obsolete and ignored* (logs a warning). ``X-Forwarded-Proto`` is evaluated by the
+  forwarded headers handling above, for trusted proxies only.
 

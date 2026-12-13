@@ -16,7 +16,7 @@
                 {
                     <li class="action-list-item">
                         <span class="action-list-text">@userClaim</span>
-                        <a class="action-btn action-btn-remove"
+                        <a data-post-link class="action-btn action-btn-remove"
                            asp-page-handler="Remove"
                            asp-route-id="@Model.CurrentIdentityResource.Name"
                            asp-route-userClaim="@userClaim"
@@ -45,3 +45,5 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
 }
+@* antiforgery token for data-post-link actions (see is-net-ui.js) *@
+@Html.AntiForgeryToken()

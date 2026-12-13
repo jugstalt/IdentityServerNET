@@ -17,7 +17,7 @@
                     <li class="action-list-item">
                         <div class="@ColorScheme.LeftIcon("account")"></div>
                         <span class="action-list-text">@user.UserName</span>
-                        <a class="action-btn action-btn-remove"
+                        <a data-post-link class="action-btn action-btn-remove"
                            asp-page-handler="Remove"
                            asp-route-id="@Model.CurrentApplicationRole.Id"
                            asp-route-userId="@user.Id"
@@ -40,3 +40,5 @@
         </form>
     </div>
 </div>
+@* antiforgery token for data-post-link actions (see is-net-ui.js) *@
+@Html.AntiForgeryToken()

@@ -75,7 +75,7 @@ public class IndexModel : SecurePageModel
         onException: (ex) => RedirectToPage());
     }
 
-    async public Task<IActionResult> OnGetAddKnownRoleAsync(string name)
+    async public Task<IActionResult> OnPostAddKnownRoleAsync(string name)
     {
         string roleId = String.Empty;
 

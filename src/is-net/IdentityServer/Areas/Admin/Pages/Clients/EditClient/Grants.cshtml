@@ -35,7 +35,7 @@
                 grantDescriptions.TryGetValue(grantValue, out var grantDescription);
 
                 <li style="border-bottom:1px solid #eee">
-                    <a asp-page-handler="Set"
+                    <a data-post-link asp-page-handler="Set"
                        asp-route-id="@Model.CurrentClient.ClientId"
                        asp-route-grant="@grantValue"
                        asp-route-remove="@hasGrant">
@@ -48,3 +48,5 @@
         </ul>
     </div>
 </div>
+@* antiforgery token for data-post-link actions (see is-net-ui.js) *@
+@Html.AntiForgeryToken()

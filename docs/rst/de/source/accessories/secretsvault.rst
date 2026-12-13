@@ -115,6 +115,9 @@ Secret über HTTP Request abholen
     jedes Bearer Token mit ``401`` / ``invalid_token`` ("issuer ... is invalid") abgelehnt — unabhängig
     davon, wie Client und Scopes eingerichtet sind.
 
+    Es werden nur echte Access-Tokens akzeptiert (JWT-Header ``typ=at+jwt`` und Claim ``client_id``).
+    Payload-Tokens der Signing-API (``typ=custom+jwt``) und Identity-Tokens werden mit ``401`` abgelehnt.
+
 Zuerst muss ein gültiger **Bearer Token** abgerufen werden:
 
 .. code::

@@ -21,7 +21,7 @@
                         var description = descAttr?.Description;
 
                         <li style="border-bottom:1px solid #eee">
-                            <a asp-page-handler="Set"
+                            <a data-post-link asp-page-handler="Set"
                                asp-route-id="@Model.CurrentIdentityResource.Name"
                                asp-route-option="@name"
                                asp-route-value="@(!hasValue)">
@@ -38,3 +38,5 @@
             </ul>
         </div>
     </div>
+@* antiforgery token for data-post-link actions (see is-net-ui.js) *@
+@Html.AntiForgeryToken()

@@ -63,18 +63,27 @@ public static class ImageUploadValidator
     }
 
     private static bool HasKnownImageMagicBytes(byte[] bytes)
-    {
-        if (bytes.Length < 12) return false;
+        => DetectImageMimeType(bytes) is not null;
 
-        if (StartsWith(bytes, PngMagic)) return true;
-        if (StartsWith(bytes, JpegMagic)) return true;
+    /// <summary>
+    /// Returns the MIME type (<c>image/png</c>, <c>image/jpeg</c> or <c>image/webp</c>) derived from
+    /// the file's magic bytes, or <c>null</c> for anything else. Used both for upload validation and
+    /// when serving stored images, so a stored/imported content type (e.g. <c>text/html</c> or
+    /// <c>image/svg+xml</c>) is never echoed back to the browser.
+    /// </summary>
+    public static string? DetectImageMimeType(byte[]? bytes)
+    {
+        if (bytes is null || bytes.Length < 12) return null;
+
+        if (StartsWith(bytes, PngMagic)) return "image/png";
+        if (StartsWith(bytes, JpegMagic)) return "image/jpeg";
 
         // WebP: RIFF????WEBP
         if (StartsWith(bytes, WebpMagic) &&
             bytes[8] == 0x57 && bytes[9] == 0x45 && bytes[10] == 0x42 && bytes[11] == 0x50)
-            return true;
+            return "image/webp";
 
-        return false;
+        return null;
     }
 
     private static bool StartsWith(byte[] data, byte[] magic)

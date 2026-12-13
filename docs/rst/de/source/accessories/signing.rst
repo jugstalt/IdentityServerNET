@@ -5,6 +5,29 @@ Mit **Payload Signing** kann ein beliebiger Payload (Dictionary) in einen JWT-To
 Das Erstellen eines Tokens kann entweder über die *Admin-Seite* oder durch einen API-Aufruf eines 
 berechtigten Clients erfolgen.
 
+.. important::
+
+    **Einschränkungen (ab v7, Security-Fix C1)**
+
+    * Reservierte Protokoll- und Berechtigungs-Claims können nicht signiert werden, z. B. ``iss``,
+      ``sub``, ``aud``, ``exp``, ``nbf``, ``iat``, ``jti``, ``scope``, ``scp``, ``client_id`` (und alle
+      ``client_*``), ``azp``, ``role``, ``roles``, ``groups``, ``amr``, ``acr``, ``idp``, ``auth_time``,
+      ``sid``, ``cnf``, ``act``, ``realm``. Claim-Namen dürfen nur Buchstaben, Ziffern, ``_``, ``-`` und
+      ``.`` enthalten (keine URI-Claim-Typen). Solche Anfragen liefern ``success=false``.
+    * Die Lebensdauer muss zwischen 1 Sekunde und ``IdentityServer:Signing:MaxLifetimeSeconds``
+      liegen (Default: ``86400`` = 24 h).
+    * Interaktive (Cookie-)Aufrufe von ``/api/signing`` erfordern die globale Rolle
+      ``identityserver-signing-administrator`` und werden bei ``DenySigningUI`` abgelehnt.
+    * API-Clients (Bearer) benötigen ein echtes **Access-Token** (JWT-Header ``typ=at+jwt``, Claim
+      ``client_id``) mit Audience ``signing-api`` **und** dem Scope ``signing-api``. Tokens ohne den
+      Scope erhalten ``403``, andere Token-Typen ``401``.
+    * Signierte Payload-Tokens tragen den JWT-Header ``typ=custom+jwt`` (bisher ``at+jwt``). Sie sind
+      keine Access-Tokens: Secrets-Vault-API und Signing-API lehnen sie ab (``401``).
+      Prüfungen, die für Payload-Tokens explizit ``typ=at+jwt`` erwartet haben, müssen stattdessen
+      ``custom+jwt`` akzeptieren (``SigningApiClient.GetValidated*`` prüft ``typ`` nicht).
+    * Der Issuer des Tokens ist immer die Issuer-URI des IdentityServers (früher wurde er aus dem
+      Request-Host bzw. sogar aus dem ``X-Forwarded-For``-Header abgeleitet).
+
 JWT-Token über die Admin-Seite
 ------------------------------
 

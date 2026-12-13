@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Net;
 using System.Linq;
 using System.Text;
 
@@ -53,9 +54,14 @@ static public class RazorHelpers
     }
 
     // To lazy to write a TagHelper Class for this -> maybe later
+    //
+    // The result is written unencoded (@Html.Raw) into the tag, so every dynamic part
+    // (DisplayName, Name) is HTML-attribute-encoded here.
     static public string GetPropertyAttributes(EditorInfo editorInfo)
     {
         StringBuilder sb = new StringBuilder();
+
+        string displayName = WebUtility.HtmlEncode(editorInfo.DisplayName ?? String.Empty);
 
         string type = "text";
 
@@ -64,12 +70,12 @@ static public class RazorHelpers
         if (editorInfo.EditorType.HasFlag(EditorType.EmailAddress))
         {
             type = "email";
-            sb.Append($@" data-val-email=""The {editorInfo.DisplayName} field is not a valid e-mail address""");
+            sb.Append($@" data-val-email=""The {displayName} field is not a valid e-mail address""");
         }
         else if (editorInfo.EditorType.HasFlag(EditorType.Phone))
         {
             type = "tel";
-            sb.Append($@" data-val-phone=""The {editorInfo.DisplayName} field is not a valid phone number""");
+            sb.Append($@" data-val-phone=""The {displayName} field is not a valid phone number""");
         }
         else if (editorInfo.EditorType.HasFlag(EditorType.Password))
         {
@@ -86,7 +92,7 @@ static public class RazorHelpers
         else if (editorInfo.EditorType.HasFlag(EditorType.Url))
         {
             type = "url";
-            sb.Append($@" data-val-phone=""The {editorInfo.DisplayName} field is not a valid fully-qualified http, https, or ftp URL.""");
+            sb.Append($@" data-val-phone=""The {displayName} field is not a valid fully-qualified http, https, or ftp URL.""");
         }
 
         #endregion
@@ -124,7 +130,7 @@ static public class RazorHelpers
 
         if (editorInfo.EditorType.HasFlag(EditorType.Required))
         {
-            sb.Append($@" data-val-required=""The {editorInfo.DisplayName} field is required.""");
+            sb.Append($@" data-val-required=""The {displayName} field is required.""");
         }
 
         if (sb.ToString().Contains("data-val-"))
@@ -137,7 +143,7 @@ static public class RazorHelpers
             sb.Append(" readonly");
         }
 
-        sb.Append($@" id=""{editorInfo.Name.Replace(".", "_")}""");
+        sb.Append($@" id=""{WebUtility.HtmlEncode((editorInfo.Name ?? String.Empty).Replace(".", "_"))}""");
 
         if (editorInfo.PropertyType?.IsArray == true)
         {

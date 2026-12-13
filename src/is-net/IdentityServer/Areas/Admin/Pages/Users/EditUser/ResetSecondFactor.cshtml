@@ -38,7 +38,7 @@
                 <input type="hidden" asp-for="UserId" />
                 <button type="submit"
                         class="btn btn-danger"
-                        onclick="return confirm('Reset all second factors for this user? This action cannot be undone.');">
+                        data-confirm="Reset all second factors for this user? This action cannot be undone.">
                     Reset second factor
                 </button>
             </form>

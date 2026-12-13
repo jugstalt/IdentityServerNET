@@ -23,7 +23,7 @@
                                asp-route-id="@Model.CurrentApiResource.Name"
                                asp-route-scopeName="@scope.Name"
                                title="Edit">&#x270e;</a>
-                            <a class="action-btn action-btn-remove"
+                            <a data-post-link class="action-btn action-btn-remove"
                                asp-page-handler="Remove"
                                asp-route-id="@Model.CurrentApiResource.Name"
                                asp-route-scopeName="@scope.Name"
@@ -88,3 +88,5 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
 }
+@* antiforgery token for data-post-link actions (see is-net-ui.js) *@
+@Html.AntiForgeryToken()

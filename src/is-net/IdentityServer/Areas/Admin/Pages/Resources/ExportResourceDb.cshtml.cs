@@ -24,7 +24,10 @@ public class ExportResourceDbModel : AdminPageModel
         _realmContext = realmContext;
     }
 
-    async public Task<IActionResult> OnGetAsync()
+    // State-changing (flushes the export target): POST only (CSRF). A plain GET just goes back.
+    public IActionResult OnGet() => RedirectToPage("./Index");
+
+    async public Task<IActionResult> OnPostAsync()
     {
         // Realm admins may only export their own realm's resources - a system admin (realmName ==
         // null) exports everything, matching the pattern already used by DataTransfer/Index.

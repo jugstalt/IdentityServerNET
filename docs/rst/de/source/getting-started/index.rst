@@ -12,5 +12,6 @@ Erste Schritte
    installation-kubernetes
    installation-aspire
    configuration
+   upgrade-security-release
    login-as-admin
    admin-server

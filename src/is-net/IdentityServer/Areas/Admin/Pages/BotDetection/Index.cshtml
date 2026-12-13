@@ -34,7 +34,7 @@ else
                                     &middot; @(entry.IsSuspicious ? "CAPTCHA required" : "tracking")
                                 </small>
                             </span>
-                            <a class="action-btn action-btn-remove"
+                            <a data-post-link class="action-btn action-btn-remove"
                                asp-page-handler="ClearUser"
                                asp-route-key="@entry.Key"
                                title="Clear">&#x2715;</a>
@@ -64,7 +64,7 @@ else
                                     &middot; @(entry.IsSuspicious ? "CAPTCHA required" : "tracking")
                                 </small>
                             </span>
-                            <a class="action-btn action-btn-remove"
+                            <a data-post-link class="action-btn action-btn-remove"
                                asp-page-handler="ClearIp"
                                asp-route-key="@entry.Key"
                                title="Clear">&#x2715;</a>
@@ -80,3 +80,5 @@ else
         </div>
     </div>
 }
+@* antiforgery token for data-post-link actions (see is-net-ui.js) *@
+@Html.AntiForgeryToken()

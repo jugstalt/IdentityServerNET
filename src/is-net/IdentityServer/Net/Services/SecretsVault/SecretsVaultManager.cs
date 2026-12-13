@@ -1,6 +1,7 @@
 ﻿using IdentityServerNET.Abstractions.Cryptography;
 using IdentityServerNET.Exceptions;
 using IdentityServerNET.Models;
+using IdentityServerNET.Models.Extensions;
 using IdentityServerNET.Servivces.DbContext;
 using System;
 using System.Linq;
@@ -23,6 +24,11 @@ public class SecretsVaultManager
         _vaultSecrtesCryptoService = vaultSecrtesCryptoService;
     }
 
+    /// <summary>
+    /// Resolves a secret path <c>locker/secret[/versionTimeStamp]</c>. The path is validated strictly
+    /// (see <see cref="SecretsVaultNames.TryParsePath"/>); error messages never echo the path or
+    /// store internals back to the caller.
+    /// </summary>
     async public Task<VaultSecretVersion> GetSecretVersion(string path)
     {
         if (_secretsVaultDb == null || _vaultSecrtesCryptoService == null)
@@ -30,33 +36,34 @@ public class SecretsVaultManager
             throw new ArgumentException("Scretsvault not initialized. No SecretsVaultDbContext or VautlSecretCryptService definied");
         }
 
-        string[] pathParts = path.Split('/');
-
-        if (pathParts.Length < 2 || pathParts.Length > 3)
+        if (!SecretsVaultNames.TryParsePath(path, out string lockerName, out string secretName, out long? versionTimeStamp))
         {
-            throw new StatusMessageException($"Invalid path: {path}");
+            throw new StatusMessageException("Invalid secrets vault path");
         }
 
         VaultSecretVersion secretVersion = null;
-        if (pathParts.Length == 3)
+        try
         {
-            if (!long.TryParse(pathParts[2], out long versionTimeStamp))
+            if (versionTimeStamp.HasValue)
             {
-                throw new StatusMessageException($"Invalid version time stamp: {pathParts[2]}");
+                secretVersion = await _secretsVaultDb.GetSecretVersionAsync(lockerName, secretName, versionTimeStamp.Value, CancellationToken.None);
             }
-
-            secretVersion = await _secretsVaultDb.GetSecretVersionAsync(pathParts[0], pathParts[1], versionTimeStamp, CancellationToken.None);
+            else
+            {
+                secretVersion = (await _secretsVaultDb.GetVaultSecretVersionsAsync(lockerName, secretName, CancellationToken.None))
+                                    .OrderByDescending(s => s.VersionTimeStamp)
+                                    .FirstOrDefault();
+            }
         }
-        else
+        catch (Exception ex) when (ex is StatusMessageException || ex is System.IO.IOException)
         {
-            secretVersion = (await _secretsVaultDb.GetVaultSecretVersionsAsync(pathParts[0], pathParts[1], CancellationToken.None))
-                                .OrderByDescending(s => s.VersionTimeStamp)
-                                .FirstOrDefault();
+            // not found, invalid name, ... -> do not leak details
+            secretVersion = null;
         }
 
         if (secretVersion == null)
         {
-            throw new StatusMessageException($"Secret {path} not found");
+            throw new StatusMessageException("Secret not found");
         }
 
         secretVersion.Secret =

@@ -45,6 +45,10 @@ spec:
             httpGet:
               path: /.well-known/openid-configuration
               port: 8080
+              # kubelet sends the pod IP as Host - rejected by the PublicOrigin host filter
+              httpHeaders:
+                - name: Host
+                  value: localhost
             initialDelaySeconds: 15
             periodSeconds: 30
             failureThreshold: 3
@@ -52,6 +56,10 @@ spec:
             httpGet:
               path: /.well-known/openid-configuration
               port: 8080
+              # kubelet sends the pod IP as Host - rejected by the PublicOrigin host filter
+              httpHeaders:
+                - name: Host
+                  value: localhost
             initialDelaySeconds: 10
             periodSeconds: 10
           resources:

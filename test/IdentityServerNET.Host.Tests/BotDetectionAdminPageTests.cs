@@ -45,7 +45,7 @@ public class BotDetectionAdminPageTests
     }
 
     [Fact]
-    public async Task OnGetClearUserAsync_RemovesTheEntry_AndRedirectsBackToTheList()
+    public async Task OnPostClearUserAsync_RemovesTheEntry_AndRedirectsBackToTheList()
     {
         using var scope = _factory.Services.CreateScope();
         var botDetection = scope.ServiceProvider.GetRequiredService<ILoginBotDetection>();
@@ -54,7 +54,7 @@ public class BotDetectionAdminPageTests
         await botDetection.AddSuspiciousUserAsync(username);
 
         var page = new IndexModel(botDetection);
-        var result = await page.OnGetClearUserAsync(username);
+        var result = await page.OnPostClearUserAsync(username);
 
         Assert.IsType<RedirectToPageResult>(result);
         Assert.False(await botDetection.IsSuspiciousUserAsync(username));
@@ -62,7 +62,7 @@ public class BotDetectionAdminPageTests
     }
 
     [Fact]
-    public async Task OnGetClearIpAsync_RemovesTheEntry_EvenThoughTheLoginFlowNeverWould()
+    public async Task OnPostClearIpAsync_RemovesTheEntry_EvenThoughTheLoginFlowNeverWould()
     {
         using var scope = _factory.Services.CreateScope();
         var botDetection = scope.ServiceProvider.GetRequiredService<ILoginBotDetection>();
@@ -71,7 +71,7 @@ public class BotDetectionAdminPageTests
         await botDetection.AddSuspiciousIpAsync(ip);
 
         var page = new IndexModel(botDetection);
-        var result = await page.OnGetClearIpAsync(ip);
+        var result = await page.OnPostClearIpAsync(ip);
 
         Assert.IsType<RedirectToPageResult>(result);
         Assert.False(await botDetection.IsSuspiciousIpAsync(ip));
@@ -88,7 +88,7 @@ public class BotDetectionAdminPageTests
         Assert.Empty(page.SuspiciousUsers);
         Assert.Empty(page.SuspiciousIps);
 
-        var result = await page.OnGetClearUserAsync("someone@example.com");
+        var result = await page.OnPostClearUserAsync("someone@example.com");
         Assert.IsType<RedirectToPageResult>(result);
         Assert.StartsWith("Error", page.StatusMessage);
     }

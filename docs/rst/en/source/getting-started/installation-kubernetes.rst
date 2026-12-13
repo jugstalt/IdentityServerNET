@@ -4,6 +4,22 @@ Installation with Kubernetes
 The Kubernetes manifests are located in the repository under
 `dist/kubernetes/ <https://github.com/jugstalt/identityserver.net/tree/master/dist/kubernetes>`_.
 
+.. warning::
+
+    **Before exposing the server:**
+
+    * The templates run with ``ASPNETCORE_ENVIRONMENT=Production`` and switch seeding on
+      explicitly with ``IDENTITYSERVER__MIGRATIONS__ENABLED=true``. **Do not switch to
+      ``Development``** on a reachable server: Development mode shows detailed exception
+      pages (stack traces), logs personally identifiable information (``ShowPII``) and
+      sends no HSTS header. The server logs a warning when it runs in Development with a
+      non-local ``PublicOrigin``.
+    * Do not keep any placeholder value (``CHANGE-ME``, ``Change-This-Password!``).
+      Replace every password and secret with a long, random value.
+    * Leave ``IDENTITYSERVER__MIGRATIONS__ADMINPASSWORD`` unset to have a random admin
+      password generated and printed once to the log. This one-time password must be
+      changed at the first login. ``CHANGE-ME`` is ignored (treated as not set).
+
 Files overview
 --------------
 
@@ -71,7 +87,8 @@ values can be written as plain text — Kubernetes base64-encodes them automatic
     type: Opaque
     stringData:
       IDENTITYSERVER__SIGNINGCREDENTIAL__CERTPASSWORD: "Change-This-Password!"
-      IDENTITYSERVER__MIGRATIONS__ADMINPASSWORD: "Admin1234!"
+      # optional – if unset, a random password is generated and logged once:
+      # IDENTITYSERVER__MIGRATIONS__ADMINPASSWORD: "CHANGE-ME"
 
       # Database — uncomment exactly one:
       # IDENTITYSERVER__CONNECTIONSTRINGS__SQLSERVER: "Server=db;..."
@@ -111,8 +128,14 @@ The most important values to adjust before the first deploy:
     IDENTITYSERVER__CONNECTIONSTRINGS__LITEDB: "/home/app/identityserver-net/is_identityserver-net.db"
 
     # Behind an ingress controller that terminates TLS:
-    IDENTITYSERVER__CONFIGURE__USEHTTPSREDIRECTION: "false"
-    IDENTITYSERVER__CONFIGURE__ADDXFORWARDEDPROTOMIDDLEWARE: "true"
+    IDENTITYSERVER__USEHTTPSREDIRECTION: "false"
+    # Pod network of the ingress controller - forwarded headers are only accepted from it.
+    # Narrow it to your cluster's pod CIDR.
+    IDENTITYSERVER__FORWARDEDHEADERS__KNOWNNETWORKS: "10.0.0.0/8"
+
+Requests whose host is not the ``PublicOrigin`` host (or ``localhost``) are rejected with ``400``. Add internal
+service names that other pods use to call the server to ``IDENTITYSERVER__ALLOWEDHOSTS`` (e.g. ``identityserver``).
+See :doc:`configuration` (reverse proxy section).
 
 Full list of available configuration variables: see ``configmap.yaml`` in the repository.
 
@@ -171,6 +194,9 @@ is fully initialized:
       httpGet:
         path: /.well-known/openid-configuration
         port: 8080
+        httpHeaders:
+          - name: Host
+            value: localhost
       initialDelaySeconds: 15
       periodSeconds: 30
 
@@ -178,6 +204,9 @@ is fully initialized:
       httpGet:
         path: /.well-known/openid-configuration
         port: 8080
+        httpHeaders:
+          - name: Host
+            value: localhost
       initialDelaySeconds: 10
       periodSeconds: 10
 
@@ -255,10 +284,10 @@ Migrations (Seeding)
 
 .. note::
 
-    Migrations only run when ``ASPNETCORE_ENVIRONMENT=Development`` is set.
-    They create missing entries on first start and never overwrite existing data.
-    The variable can be removed after the first successful start — or left in place,
-    since subsequent runs will not modify anything that already exists.
+    Seeding runs when ``IDENTITYSERVER__MIGRATIONS__ENABLED=true`` is set — in any
+    environment, Production included. If the flag is not set, seeding only runs in
+    ``Development`` (previous behavior); ``false`` switches it off everywhere.
+    Seeding creates missing entries on start and never overwrites existing data.
 
 Seeding is configured in ``configmap.yaml``. All migration values are non-sensitive
 except passwords and secrets, which belong in ``secret.yaml``.
@@ -269,7 +298,8 @@ Example — full seed for a typical setup:
 
 .. code:: yaml
 
-    ASPNETCORE_ENVIRONMENT: "Development"
+    ASPNETCORE_ENVIRONMENT: "Production"
+    IDENTITYSERVER__MIGRATIONS__ENABLED: "true"
 
     # Identity Resources
     IDENTITYSERVER__MIGRATIONS__IDENTITYRESOURCES__0__NAME: "openid"
@@ -307,11 +337,11 @@ Example — full seed for a typical setup:
 
 .. code:: yaml
 
-    IDENTITYSERVER__MIGRATIONS__ADMINPASSWORD: "Admin1234!"
-    IDENTITYSERVER__MIGRATIONS__APIRESOURCES__0__APISECRET: "apisecret"
-    IDENTITYSERVER__MIGRATIONS__USERS__0__PASSWORD: "Alice1234!"
-    IDENTITYSERVER__MIGRATIONS__CLIENTS__0__CLIENTSECRET: "secret"
-    IDENTITYSERVER__MIGRATIONS__CLIENTS__1__CLIENTSECRET: "secret"
+    IDENTITYSERVER__MIGRATIONS__ADMINPASSWORD: "CHANGE-ME"
+    IDENTITYSERVER__MIGRATIONS__APIRESOURCES__0__APISECRET: "CHANGE-ME"
+    IDENTITYSERVER__MIGRATIONS__USERS__0__PASSWORD: "CHANGE-ME"
+    IDENTITYSERVER__MIGRATIONS__CLIENTS__0__CLIENTSECRET: "CHANGE-ME"
+    IDENTITYSERVER__MIGRATIONS__CLIENTS__1__CLIENTSECRET: "CHANGE-ME"
 
 Passkey (WebAuthn / FIDO2)
 --------------------------
@@ -349,15 +379,21 @@ Look for a block similar to:
 
     ################# Setup ##################
     User admin@identityserver.net created
-    Password: Admin1234!
+    Password: <random 16-character password>
     #########################################
 
 The default admin e-mail is ``admin@identityserver.net``.
-If ``IDENTITYSERVER__MIGRATIONS__ADMINPASSWORD`` was not set, a random 16-character
-password is generated and printed in the logs.
+If ``IDENTITYSERVER__MIGRATIONS__ADMINPASSWORD`` was not set (recommended), a random
+16-character password is generated and printed in the logs. It is a one-time password: after the first login you are
+redirected to a page where it must be changed before anything else works.
 
 Updating
 --------
+
+.. important::
+
+    Updating from version ``7.26.5001`` or older? Read :doc:`upgrade-security-release` first - behind
+    an ingress or proxy the configuration must be adjusted.
 
 Pull the latest image and trigger a rolling restart:
 

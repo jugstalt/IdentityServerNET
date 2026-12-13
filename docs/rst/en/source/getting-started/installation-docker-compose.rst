@@ -8,6 +8,11 @@ projects.
 The required files are located in the repository under
 `dist/docker-compose/ <https://github.com/jugstalt/identityserver.net/tree/master/dist/docker-compose>`_.
 
+.. important::
+
+    Updating from version ``7.26.5001`` or older? Read :doc:`upgrade-security-release` first - behind
+    a proxy the configuration must be adjusted.
+
 Quick start
 -----------
 
@@ -18,6 +23,29 @@ Quick start
     docker compose up -d
 
 The application will then be available at http://localhost:8080.
+
+.. warning::
+
+    **Before exposing the server:**
+
+    * The templates run with ``ASPNETCORE_ENVIRONMENT=Production`` and switch seeding on
+      explicitly with ``IDENTITYSERVER__MIGRATIONS__ENABLED=true``. **Do not switch to
+      ``Development``** on a reachable server: Development mode shows detailed exception
+      pages (stack traces), logs personally identifiable information (``ShowPII``) and
+      sends no HSTS header. The server logs a warning when it runs in Development with a
+      non-local ``PublicOrigin``.
+    * Do not keep any placeholder value (``CHANGE-ME``, ``Change-This-Password!``).
+      Replace every password and secret with a long, random value.
+    * Leave ``IDENTITYSERVER__MIGRATIONS__ADMINPASSWORD`` unset to have a random admin
+      password generated and printed once to the log. This one-time password must be
+      changed at the first login. ``CHANGE-ME`` is ignored (treated as not set).
+
+On the first start the admin user ``admin@identityserver.net`` is created; its password
+is printed once to the container log:
+
+.. code:: bash
+
+    docker compose logs identityserver | grep -A1 "created"
 
 Files
 -----
@@ -121,17 +149,19 @@ Migrations (Seeding)
 
 .. note::
 
-    Migrations only run when ``ASPNETCORE_ENVIRONMENT=Development`` is set.
-    They create missing entries on first start and never overwrite existing data.
-    After the first successful start, ``ASPNETCORE_ENVIRONMENT`` can be removed — or
-    left in place, since subsequent runs will not modify anything that already exists.
+    Seeding runs when ``IDENTITYSERVER__MIGRATIONS__ENABLED=true`` is set — in any
+    environment, Production included. If the flag is not set, seeding only runs in
+    ``Development`` (previous behavior); ``false`` switches it off everywhere.
+    Seeding creates missing entries on start and never overwrites existing data.
 
 Migrations are defined as environment variables in the ``.env`` file:
 
 .. code:: bash
 
-    ASPNETCORE_ENVIRONMENT=Development
-    IDENTITYSERVER__MIGRATIONS__ADMINPASSWORD=Admin1234!
+    ASPNETCORE_ENVIRONMENT=Production
+    IDENTITYSERVER__MIGRATIONS__ENABLED=true
+    # optional – if unset, a random password is generated and logged once
+    IDENTITYSERVER__MIGRATIONS__ADMINPASSWORD=CHANGE-ME
 
     # Identity Resources
     IDENTITYSERVER__MIGRATIONS__IDENTITYRESOURCES__0__NAME=openid
@@ -140,7 +170,7 @@ Migrations are defined as environment variables in the ``.env`` file:
 
     # API Resource with scopes
     IDENTITYSERVER__MIGRATIONS__APIRESOURCES__0__NAME=my-api
-    IDENTITYSERVER__MIGRATIONS__APIRESOURCES__0__APISECRET=apisecret
+    IDENTITYSERVER__MIGRATIONS__APIRESOURCES__0__APISECRET=CHANGE-ME
     IDENTITYSERVER__MIGRATIONS__APIRESOURCES__0__SCOPES__0__NAME=read
     IDENTITYSERVER__MIGRATIONS__APIRESOURCES__0__SCOPES__1__NAME=write
 
@@ -150,13 +180,13 @@ Migrations are defined as environment variables in the ``.env`` file:
 
     # Users
     IDENTITYSERVER__MIGRATIONS__USERS__0__NAME=alice@example.com
-    IDENTITYSERVER__MIGRATIONS__USERS__0__PASSWORD=Alice1234!
+    IDENTITYSERVER__MIGRATIONS__USERS__0__PASSWORD=CHANGE-ME
     IDENTITYSERVER__MIGRATIONS__USERS__0__ROLES__0=admin
 
     # Web Application Client (Authorization Code + PKCE)
     IDENTITYSERVER__MIGRATIONS__CLIENTS__0__CLIENTTYPE=WebApplication
     IDENTITYSERVER__MIGRATIONS__CLIENTS__0__CLIENTID=my-webapp
-    IDENTITYSERVER__MIGRATIONS__CLIENTS__0__CLIENTSECRET=secret
+    IDENTITYSERVER__MIGRATIONS__CLIENTS__0__CLIENTSECRET=CHANGE-ME
     IDENTITYSERVER__MIGRATIONS__CLIENTS__0__CLIENTURL=https://myapp.example.com
     IDENTITYSERVER__MIGRATIONS__CLIENTS__0__SCOPES__0=openid
     IDENTITYSERVER__MIGRATIONS__CLIENTS__0__SCOPES__1=profile
@@ -165,7 +195,7 @@ Migrations are defined as environment variables in the ``.env`` file:
     # API Client (Client Credentials)
     IDENTITYSERVER__MIGRATIONS__CLIENTS__1__CLIENTTYPE=ApiClient
     IDENTITYSERVER__MIGRATIONS__CLIENTS__1__CLIENTID=my-service
-    IDENTITYSERVER__MIGRATIONS__CLIENTS__1__CLIENTSECRET=secret
+    IDENTITYSERVER__MIGRATIONS__CLIENTS__1__CLIENTSECRET=CHANGE-ME
     IDENTITYSERVER__MIGRATIONS__CLIENTS__1__SCOPES__0=my-api
     IDENTITYSERVER__MIGRATIONS__CLIENTS__1__SCOPES__1=my-api.read
 
@@ -185,5 +215,11 @@ set the following variables:
 .. code:: bash
 
     IDENTITYSERVER__PUBLICORIGIN=https://auth.example.com
-    IDENTITYSERVER__CONFIGURE__USEHTTPSREDIRECTION=false
-    IDENTITYSERVER__CONFIGURE__ADDXFORWARDEDPROTOMIDDLEWARE=true
+    IDENTITYSERVER__USEHTTPSREDIRECTION=false
+    # Address/network the proxy reaches the container from (Docker networks: 172.16.0.0/12).
+    # Forwarded headers (client IP, https, host) are only accepted from these addresses.
+    IDENTITYSERVER__FORWARDEDHEADERS__KNOWNNETWORKS=172.16.0.0/12
+
+Requests whose host is not the ``PublicOrigin`` host (or ``localhost``) are rejected with ``400``.
+If other containers call the server by its service name, add it: ``IDENTITYSERVER__ALLOWEDHOSTS=identityserver``.
+See :doc:`configuration` (reverse proxy section) for details.

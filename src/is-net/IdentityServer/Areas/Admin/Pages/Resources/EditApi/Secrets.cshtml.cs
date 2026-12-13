@@ -28,7 +28,7 @@ public class SecretsModel : EditApiResourcePageModel
         return Page();
     }
 
-    async public Task<IActionResult> OnGetRemoveAsync(string id, int secretIndex, string secretHash)
+    async public Task<IActionResult> OnPostRemoveAsync(string id, int secretIndex, string secretHash)
     {
         return await SecureHandlerAsync(async () =>
         {

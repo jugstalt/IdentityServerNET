@@ -39,7 +39,7 @@
                 @if (Model.HasExportClientDbContext)
                 {
                     <li>
-                        <a asp-page="ExportClientDb">
+                        <a data-post-link asp-page="ExportClientDb">
                             <div><strong>Export Client Database</strong></div>
                             <div style="color:#aaa;font-size:.85em">
                                 to @Model.ExportClientDbContextType
@@ -60,3 +60,5 @@
         </div>
      }
 </div>
+@* antiforgery token for data-post-link actions (see is-net-ui.js) *@
+@Html.AntiForgeryToken()

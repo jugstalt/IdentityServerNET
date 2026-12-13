@@ -109,6 +109,11 @@ public class FileBlobUserDb : IUserDbContext, IAdminUserDbContext, IUserRoleDbCo
 
     async public Task<ApplicationUser> FindByIdAsync(string userId, CancellationToken cancellationToken)
     {
+        if (!FileBlobPathGuard.IsSafeFileNameSegment(userId))
+        {
+            return null;
+        }
+
         FileInfo fi = new FileInfo($"{_rootPath}/{userId}.user");
 
         if (!fi.Exists)

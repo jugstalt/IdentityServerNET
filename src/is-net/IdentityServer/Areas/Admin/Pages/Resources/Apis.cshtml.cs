@@ -89,7 +89,7 @@ public class ApisModel : AdminPageModel
             );
     }
 
-    public Task<IActionResult> OnGetAddAsync(string name, string displayName)
+    public Task<IActionResult> OnPostAddAsync(string name, string displayName)
         => CreateApiResource(name, displayName);
 
     public IEnumerable<ApiResourceModel> ApiResources { get; set; }

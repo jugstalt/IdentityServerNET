@@ -20,7 +20,10 @@ public class CreateStandardIdentityResourceModel : AdminPageModel
         _realmContext = realmContext;
     }
 
-    async public Task<IActionResult> OnGetAsync(string name)
+    // State-changing (adds a resource): POST only (CSRF). A plain GET just goes back.
+    public IActionResult OnGet() => RedirectToPage("./Identities");
+
+    async public Task<IActionResult> OnPostAsync(string name)
     {
         if (_resourceDb != null)
         {

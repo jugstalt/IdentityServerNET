@@ -112,6 +112,9 @@ Retrieving a Secret via HTTP Request
     configured, every Bearer token is rejected with ``401`` / ``invalid_token`` ("issuer ... is
     invalid"), regardless of how the client and scopes are set up.
 
+    Only genuine access tokens are accepted (JWT header ``typ=at+jwt`` and a ``client_id`` claim).
+    Payload tokens from the Signing API (``typ=custom+jwt``) and identity tokens are rejected with ``401``.
+
 First, obtain a valid **Bearer Token**:
 
 .. code::

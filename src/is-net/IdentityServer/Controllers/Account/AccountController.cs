@@ -14,6 +14,7 @@ using IdentityServerNET.Exceptions;
 using IdentityServerNET.Extensions;
 using IdentityServerNET.Models;
 using IdentityServerNET.Models.Extensions;
+using IdentityServerNET.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -304,6 +305,18 @@ public class AccountController : Controller
                 }
                 else if (result.RequiresTwoFactor)
                 {
+                    // Realm guard — the password is proven at this point, so deny before the second
+                    // factor is requested (same rule as for the single-factor branch above).
+                    var tfCandidate = await _userManager.FindByNameAsync(loginUsername);
+                    if (tfCandidate != null && !await IsUserAllowedForClientAsync(tfCandidate, context))
+                    {
+                        await HttpContext.SignOutAsync(IdentityConstants.TwoFactorUserIdScheme);
+                        await _events.RaiseAsync(new UserLoginFailureEvent(model.Username, "realm access denied", clientId: context?.Client.ClientId));
+                        ModelState.AddModelError(string.Empty, "Your account is not permitted to access this application.");
+                        var vmDenied = await BuildLoginViewModelAsync(model);
+                        return View(vmDenied);
+                    }
+
                     if (_loginBotDetection != null)
                         await _loginBotDetection.RemoveSuspiciousUserAsync(loginUsername);
 
@@ -472,6 +485,18 @@ public class AccountController : Controller
 
         var context = await _interaction.GetAuthorizationContextAsync(returnUrl);
 
+        // PerformPasskeyAssertionAsync only verifies the credential - unlike PasswordSignInAsync it does
+        // not run Identity's pre-sign-in checks, so a locked-out (or otherwise not sign-in-able) user
+        // would get a session here.
+        if (!await _signInManager.CanSignInAsync(assertResult.User)
+            || await _userManager.IsLockedOutAsync(assertResult.User))
+        {
+            await _events.RaiseAsync(new UserLoginFailureEvent(
+                assertResult.User.UserName, "account locked out or not allowed to sign in", clientId: context?.Client.ClientId));
+            TempData["PendingLoginError"] = "This account is locked or not allowed to sign in.";
+            return RedirectToAction("Login", new { returnUrl });
+        }
+
         // Realm guard — check before signing in so no session cookie is issued on denial.
         if (!await IsUserAllowedForClientAsync(assertResult.User, context))
         {
@@ -584,24 +609,8 @@ public class AccountController : Controller
     /// Returns false when the client is realm-scoped and the user's email domain does not belong
     /// to that realm. Global clients (no realm suffix) always return true.
     /// </summary>
-    private async Task<bool> IsUserAllowedForClientAsync(ApplicationUser user, AuthorizationRequest context)
-    {
-        var clientId = context?.Client?.ClientId;
-        if (_realmDb is null || !clientId.HasRealm())
-            return true;
-
-        var email = string.IsNullOrEmpty(user.Email) ? user.UserName : user.Email;
-        if (string.IsNullOrEmpty(email))
-            return false;
-
-        int at = email!.LastIndexOf('@');
-        if (at <= 0 || at == email.Length - 1)
-            return false;
-
-        var domain = email.Substring(at + 1).ToLowerInvariant();
-        var realm = await _realmDb.FindByDomainAsync(domain, CancellationToken.None);
-        return context.Client.ClientAllowsUser(realm?.Name, domain);
-    }
+    private Task<bool> IsUserAllowedForClientAsync(ApplicationUser user, AuthorizationRequest context)
+        => RealmLoginGuard.IsUserAllowedForClientAsync(_realmDb, user, context?.Client);
 
     /// <summary>
     /// If the supplied input looks like an email address, attempt to find the user by email
@@ -662,17 +671,16 @@ public class AccountController : Controller
         };
     }
 
-    // The captcha image is a data: URI, which needs the relaxed CSP below to render; shared by both the
-    // POST failure-redisplay path and the GET redisplay path so they stay in sync.
+    // The captcha image is rendered as a data: URI, which the global CSP (SecurityHeadersAttribute) already
+    // allows via img-src 'self' data: - no page-specific, looser CSP here (the former "default-src 'self' data:"
+    // also allowed <script src="data:..."> and dropped style-src 'unsafe-inline'). Shared by both the POST
+    // failure-redisplay path and the GET redisplay path so they stay in sync.
     private byte[] RenderCaptchaImageWithCsp(string captchaCode)
     {
         if (String.IsNullOrEmpty(captchaCode) || _captchaCodeRenderer == null)
             return null;
 
-        var captchaImageBytes = _captchaCodeRenderer.RenderCodeToImage(captchaCode);
-        this.Response.Headers.Append("Content-Security-Policy",
-            "default-src 'self' data:; object-src 'none'; frame-ancestors 'none'; sandbox allow-forms allow-same-origin allow-scripts; base-uri 'self';");
-        return captchaImageBytes;
+        return _captchaCodeRenderer.RenderCodeToImage(captchaCode);
     }
 
     private async Task<LoginViewModel> BuildLoginViewModelAsync(string returnUrl, bool forceLocal = false)

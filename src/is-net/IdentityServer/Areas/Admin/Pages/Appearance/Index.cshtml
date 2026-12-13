@@ -120,7 +120,7 @@
                     }
                     <div class="form-group">
                         <label asp-for="LogoFile">@(settings.HasLogo ? "Replace logo" : "Upload logo") (PNG or JPG)</label>
-                        <input asp-for="LogoFile" type="file" class="form-control" accept=".png,.jpg,.jpeg" />
+                        <input asp-for="LogoFile" type="file" class="form-control" accept=".png,.jpg,.jpeg,.webp" />
                     </div>
                 </div>
             </div>
@@ -157,7 +157,7 @@
                     }
                     <div class="form-group p-3 @(settings.BackgroundCount > 0 ? "border-top" : "")">
                         <label asp-for="BackgroundFiles">Add background images (PNG or JPG, multiple allowed)</label>
-                        <input asp-for="BackgroundFiles" type="file" class="form-control" accept=".png,.jpg,.jpeg" multiple />
+                        <input asp-for="BackgroundFiles" type="file" class="form-control" accept=".png,.jpg,.jpeg,.webp" multiple />
                     </div>
                 </div>
             </div>

@@ -58,11 +58,7 @@ public class ForgotPasswordModel : PageModel
             // visit https://go.microsoft.com/fwlink/?LinkID=532713
             var code = await _userManager.GeneratePasswordResetTokenAsync(user);
             code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code));
-            var callbackUrl = Url.Page(
-                "/Account/ResetPassword",
-                pageHandler: null,
-                values: new { area = "Identity", code },
-                protocol: Request.Scheme);
+            var callbackUrl = Url.PublicPageUrl("/Account/ResetPassword", new { area = "Identity", code });
 
             await _emailSender.SendEmailAsync(
                 Input.Email,

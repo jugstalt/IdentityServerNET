@@ -1,4 +1,5 @@
-﻿using IdentityServerNET.Exceptions;
+﻿using IdentityServerNET.Authorization;
+using IdentityServerNET.Exceptions;
 using IdentityServerNET.Services.Signing;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -9,10 +10,14 @@ using System.Threading.Tasks;
 namespace IdentityServer.Api.Controllers;
 
 [Route("api/[controller]")]
-[Authorize(AuthenticationSchemes = "Bearer-Signing,Identity.Application")]
+// Cookie callers need the global signing-administrator role (see SigningApiAuthorization, finding C1).
+[Authorize(AuthenticationSchemes = "Bearer-Signing,Identity.Application", Policy = SigningApiAuthorization.PolicyName)]
 [ApiController]
 public class SigningController : ControllerBase
 {
+    // Default ASP.NET Core antiforgery form field - required for cookie callers, never a claim.
+    private const string AntiforgeryFormFieldName = "__RequestVerificationToken";
+
     private readonly CustomTokenService _customToken;
 
     public SigningController(CustomTokenService customToken)
@@ -35,7 +40,8 @@ public class SigningController : ControllerBase
 
             foreach (string formKey in Request.Form.Keys)
             {
-                if (!formKey.Equals("lifetime", StringComparison.InvariantCultureIgnoreCase))
+                if (!formKey.Equals("lifetime", StringComparison.InvariantCultureIgnoreCase) &&
+                    !formKey.Equals(AntiforgeryFormFieldName, StringComparison.Ordinal))
                 {
                     claims[formKey] = Request.Form[formKey];
                 }

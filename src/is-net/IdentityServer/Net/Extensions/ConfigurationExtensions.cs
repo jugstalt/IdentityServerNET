@@ -113,6 +113,16 @@ static public class ConfigurationExtensions
            && publicOriginUri.Scheme == Uri.UriSchemeHttp;
 
     /// <summary>
+    /// True only when <c>IdentityServer:PublicOrigin</c> is set and its scheme is "https".
+    /// Used to force security-relevant cookies (auth, antiforgery) to <c>Secure</c> regardless of the
+    /// scheme of the incoming request - behind a TLS-terminating proxy that does not forward
+    /// X-Forwarded-Proto the request is plain HTTP, and <c>SameAsRequest</c> would drop the flag.
+    /// </summary>
+    static public bool PublicOriginIsHttps(this IConfiguration configuration)
+        => Uri.TryCreate(configuration["IdentityServer:PublicOrigin"], UriKind.Absolute, out var publicOriginUri)
+           && publicOriginUri.Scheme == Uri.UriSchemeHttps;
+
+    /// <summary>
     /// Returns true when signing certificates should be kept in memory only instead of persisted to
     /// disk. Configured via <c>identityserver:SigningCredential:InMemoryOnly = true</c>. Certificates
     /// are lost on every restart - only meant for testing/development, never production.

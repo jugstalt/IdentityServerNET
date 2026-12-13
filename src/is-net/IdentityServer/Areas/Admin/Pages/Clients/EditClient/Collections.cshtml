@@ -10,11 +10,7 @@
     <partial name="_StatusMessage" model="Model.StatusMessage" />
     @foreach (var field in typeof(IdentityServerNET.Models.IdentityServerWrappers.ClientModel).GetProperties())
     {
-        if (!Model.Input.IgnoreProperties.Contains(field.Name) &&
-            field.CanWrite && field.CanRead &&
-           (field.PropertyType == typeof(string[]) ||
-            field.PropertyType == typeof(ICollection<string>) ||
-            field.PropertyType == typeof(IEnumerable<string>)))
+        if (IdentityServer.Areas.Admin.Pages.Clients.EditClient.CollectionsModel.IsEditableCollectionProperty(field))
         {
             var name = field.Name;
             var count = field.GetValue(Model.CurrentClient) == null ? 0 : ((IEnumerable<string>)field.GetValue(Model.CurrentClient)).Count();
@@ -26,13 +22,12 @@
                     <input type="hidden" name="Input.PropertyName" value="@field.Name" />
                     <label>@($"{ field.Name }[{ count }]")</label>
 
-                    @{ string values = String.Join("\n", (IEnumerable<string>)field.GetValue(Model.CurrentClient)); }
+                    @{ string values = String.Join("\n", (IEnumerable<string>)field.GetValue(Model.CurrentClient) ?? Enumerable.Empty<string>()); }
 
                     <div class="form-group">
                         <textarea name="Input.PropertyValue"
                                   class="form-control"
-                                  rows="@Math.Max(2, count + 2)">@Html.Raw(values)
-                        </textarea>
+                                  rows="@Math.Max(2, count + 2)">@values</textarea>
                     </div>
 
                     <button type="submit" class="btn btn-primary">Update @field.Name</button>
@@ -43,23 +38,7 @@
 </div>
 
 @section Scripts {
-    <script type="text/javascript">
-
-        $(function () {
-            $(".form-control")
-                .on('keydown', function () {
-                    let self = this;
-                    $("form").each(function (i, form) {
-                        const $form = $(form);
-                        if ($form.find('.form-control')[0] !== self) {
-                            $form.css('opacity', .5);
-                            $form.find('.form-control').attr('readonly', 'readonly');
-                            $form.find('.btn').attr('disabled', 'disabled');
-                        }
-                    });
-                });
-        });
-    </script>
+    <script src="~/js/admin-client-collections.js" asp-append-version="true"></script>
 }
 
 

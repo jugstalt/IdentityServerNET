@@ -1,4 +1,6 @@
-﻿using IdentityServerNET.Models;
+﻿using IdentityServerNET.Extensions;
+using IdentityServerNET.Models;
+using IdentityServerNET.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
@@ -7,6 +9,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Logging;
 using System.ComponentModel.DataAnnotations;
+using System.Linq;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -120,6 +123,16 @@ public class ExternalLoginModel : PageModel
 
         if (ModelState.IsValid)
         {
+            // Existing account for this address: never reveal it and never link the external login
+            // to it automatically (that would hand the account to whoever controls the external
+            // identity). The mailbox owner is notified instead; the caller gets the same answer as
+            // for a new account.
+            var existingUser = await AccountMails.FindExistingAccountAsync(_userManager, Input.Email);
+            if (existingUser != null)
+            {
+                return await AnswerExistingAccountAsync(existingUser);
+            }
+
             var user = new ApplicationUser { UserName = Input.Email, Email = Input.Email };
             var result = await _userManager.CreateAsync(user);
             if (result.Succeeded)
@@ -129,36 +142,50 @@ public class ExternalLoginModel : PageModel
                 {
                     _logger.LogInformation("User created an account using {Name} provider.", info.LoginProvider);
 
-                    // If account confirmation is required, we need to show the link if we don't have a real email sender
+                    // Always send the confirmation mail - previously it was only sent when confirmation
+                    // was NOT required, so with the default (required) the account could never be confirmed.
+                    await AccountMails.SendConfirmationAsync(_userManager, _emailSender, Url, user);
+
                     if (_userManager.Options.SignIn.RequireConfirmedAccount)
                     {
                         return RedirectToPage("./RegisterConfirmation", new { Email = Input.Email });
                     }
 
                     await _signInManager.SignInAsync(user, isPersistent: false);
-                    var userId = await _userManager.GetUserIdAsync(user);
-                    var code = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-                    code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code));
-                    var callbackUrl = Url.Page(
-                        "/Account/ConfirmEmail",
-                        pageHandler: null,
-                        values: new { area = "Identity", userId = userId, code = code },
-                        protocol: Request.Scheme);
-
-                    await _emailSender.SendEmailAsync(Input.Email, "Confirm your email",
-                        $"Please confirm your account by <a href='{HtmlEncoder.Default.Encode(callbackUrl)}'>clicking here</a>.");
-
                     return LocalRedirect(returnUrl);
                 }
             }
-            foreach (var error in result.Errors)
+            else if (AccountMails.RevealsExistingAccount(result.Errors))
+            {
+                // Lost a race against a concurrent registration of the same address.
+                existingUser = await AccountMails.FindExistingAccountAsync(_userManager, Input.Email);
+                if (existingUser != null)
+                {
+                    return await AnswerExistingAccountAsync(existingUser);
+                }
+            }
+
+            foreach (var error in result.Errors.Where(e => !AccountMails.RevealsExistingAccount(new[] { e })))
             {
                 ModelState.AddModelError(string.Empty, error.Description);
+            }
+            if (ModelState.ErrorCount == 0)
+            {
+                ModelState.AddModelError(string.Empty, "Registration failed.");
             }
         }
 
         LoginProvider = info.LoginProvider;
         ReturnUrl = returnUrl;
         return Page();
+    }
+
+    private async Task<IActionResult> AnswerExistingAccountAsync(ApplicationUser existingUser)
+    {
+        _logger.LogInformation("External-login registration attempt for an existing account; notifying the mailbox owner.");
+
+        await AccountMails.NotifyExistingAccountAsync(_userManager, _emailSender, Url, existingUser, Input.Email);
+
+        return RedirectToPage("./RegisterConfirmation", new { Email = Input.Email });
     }
 }

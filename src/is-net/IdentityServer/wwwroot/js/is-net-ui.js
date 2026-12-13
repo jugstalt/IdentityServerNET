@@ -55,6 +55,36 @@ $(function () {
         });
     });
 
+    // State-changing links (data-post-link) — submit as POST with the page's antiforgery token instead of
+    // navigating with GET. The target handlers only accept POST (CSRF protection), so a plain GET to the
+    // href (no JS, crafted link) changes nothing. The page must render @Html.AntiForgeryToken().
+    $(document).on('click', 'a[data-post-link]', function (e) {
+        e.preventDefault();
+        var token = $('input[name="__RequestVerificationToken"]').first().val();
+        if (!token) {
+            console.error('data-post-link: no antiforgery token on page');
+            return;
+        }
+        var $form = $('<form>').attr({ method: 'post', action: this.href }).css('display', 'none');
+        $('<input>').attr({ type: 'hidden', name: '__RequestVerificationToken', value: token }).appendTo($form);
+        $form.appendTo(document.body);
+        $form[0].submit();
+    });
+
+    // Confirmation prompt (data-confirm="...") on buttons/links — replaces inline onclick="return confirm(...)",
+    // which the CSP (script-src 'self', no 'unsafe-inline') blocks.
+    $(document).on('click', '[data-confirm]', function (e) {
+        if (!window.confirm($(this).attr('data-confirm'))) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }
+    });
+
+    // Disabled links (aria-disabled="true") — swallow the click instead of following href="#"
+    $(document).on('click', 'a[aria-disabled="true"]', function (e) {
+        e.preventDefault();
+    });
+
     // Captcha input — auto uppercase
     $(document).on('input', '.captcha-input', function () {
         var pos = this.selectionStart;

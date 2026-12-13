@@ -29,15 +29,20 @@ public class SecretsVaultController : ControllerBase
     {
         try
         {
-            string[] pathParts = path.Split('/');
+            // Strict parsing (H4): the authorization below is based on the locker name, so the path
+            // must not be able to address anything but exactly that locker (no "..", backslashes, ...).
+            if (!SecretsVaultNames.TryParsePath(path, out string lockerName, out _, out _))
+            {
+                throw new StatusMessageException("Invalid secrets vault path");
+            }
 
             // The locker name itself carries its realm (e.g. "my-locker@acme") — the required role is
             // derived directly from it, no extra lookup needed. For a global locker this is unchanged
             // (AddRealmNamespace(null) is a no-op).
-            var lockerRealm = pathParts[0].GetRealm();
+            var lockerRealm = lockerName.GetRealm();
             var requiredRole = KnownRoles.SecretsVaultAdministrator.AddRealmNamespace(lockerRealm);
 
-            if (!this.User.GetScopes().Contains($"secrets-vault.{pathParts[0]}") &&
+            if (!this.User.GetScopes().Contains($"secrets-vault.{lockerName}") &&
                 !this.User.IsInRole(requiredRole))
             {
                 throw new StatusMessageException($"Unauthorized user or client \"{this.User.GetUsernameOrClientId()}\"");

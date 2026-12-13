@@ -1,8 +1,11 @@
 ﻿using IdentityServer4.Events;
 using IdentityServer4.Services;
+using IdentityServerNET.Abstractions.DbContext;
 using IdentityServerNET.Abstractions.Security;
 using IdentityServerNET.Exceptions;
 using IdentityServerNET.Models;
+using IdentityServerNET.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -21,13 +24,19 @@ public class LoginWithRecoveryCodeModel : PageModel
     private readonly ILogger<LoginWithRecoveryCodeModel> _logger;
     private readonly IEventService _events;
     private readonly ILoginBotDetection _loginBotDetection;
+    private readonly IIdentityServerInteractionService _interaction;
+    private readonly IRealmDbContext _realmDb;
 
     public LoginWithRecoveryCodeModel(
         SignInManager<ApplicationUser> signInManager,
         ILogger<LoginWithRecoveryCodeModel> logger,
         IEventService events,
-        ILoginBotDetection loginBotDetection = null)
+        IIdentityServerInteractionService interaction,
+        ILoginBotDetection loginBotDetection = null,
+        IRealmDbContext realmDb = null)
     {
+        _interaction = interaction;
+        _realmDb = realmDb;
         _signInManager = signInManager;
         _logger = logger;
         _events = events;
@@ -87,6 +96,18 @@ public class LoginWithRecoveryCodeModel : PageModel
                 ModelState.AddModelError(string.Empty, sme.Message);
                 return Page();
             }
+        }
+
+        // Realm guard — same rule as the password and passkey sign-in paths, checked before the
+        // session cookie is issued.
+        var authContext = string.IsNullOrEmpty(returnUrl) ? null : await _interaction.GetAuthorizationContextAsync(returnUrl);
+        if (!await RealmLoginGuard.IsUserAllowedForClientAsync(_realmDb, user, authContext?.Client))
+        {
+            await HttpContext.SignOutAsync(IdentityConstants.TwoFactorUserIdScheme);
+            _logger.LogWarning("User with ID '{UserId}' is not permitted to access client '{ClientId}' (realm).", user.Id, authContext?.Client.ClientId);
+            await _events.RaiseAsync(new UserLoginFailureEvent(user.UserName, "realm access denied", clientId: authContext?.Client.ClientId));
+            ModelState.AddModelError(string.Empty, "Your account is not permitted to access this application.");
+            return Page();
         }
 
         var recoveryCode = Input.RecoveryCode.Replace(" ", string.Empty);

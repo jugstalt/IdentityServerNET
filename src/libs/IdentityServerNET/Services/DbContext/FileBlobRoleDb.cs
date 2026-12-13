@@ -87,6 +87,11 @@ public class FileBlobRoleDb : IRoleDbContext, IAdminRoleDbContext
 
     async public Task<ApplicationRole> FindByIdAsync(string roleId, CancellationToken cancellationToken)
     {
+        if (!FileBlobPathGuard.IsSafeFileNameSegment(roleId))
+        {
+            return null;
+        }
+
         FileInfo fi = new FileInfo($"{_rootPath}/{roleId}.role");
 
         if (!fi.Exists)
