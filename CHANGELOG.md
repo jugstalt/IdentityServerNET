@@ -12,8 +12,9 @@ becomes its release notes.
 ## [7.26.5002] - unreleased
 
 Security hardening based on an internal audit of the v7 line. **All installations should update.**
-**Contains breaking changes** - read the
-[upgrade guide](docs/rst/en/source/getting-started/upgrade-security-release.rst) before updating.
+Existing installations keep working without configuration changes (security mode `Compatible`);
+the admin page *Security Check* shows what should be tightened - see the
+[upgrade guide](docs/rst/en/source/getting-started/upgrade-security-release.rst).
 
 ### Security
 
@@ -32,14 +33,21 @@ withheld to give operators time to update.
 
 Affected: all versions up to and including `7.26.5001`.
 
-**Recommendation:** update, apply the configuration changes from the upgrade guide, and follow its
-recommendations after the update (including renewing the signing certificate).
+**Recommendation:** update, work through the admin page *Security Check* and the upgrade guide
+(including renewing the signing certificate), then switch to `IdentityServer:Security:Mode=Strict`.
 
 ### Added
 
+- `IdentityServer:Security:Mode` - `Compatible` (default) keeps existing installations working when
+  settings are missing (forwarded headers also from private networks, host filtering only reports,
+  issuer derived from the request); `Strict` uses the strict values and requires `PublicOrigin`.
+- Admin page *Security Check* (system administrators) with a summary on the admin start page: lists
+  settings that should be tightened, including observations from real requests (forwarded headers from
+  untrusted addresses, unknown host names, request-derived issuer). Findings are also logged at startup.
+- `IdentityServer:Security:AllowInlineScripts` - allows inline JavaScript in the CSP for custom views.
 - `IdentityServer:ForwardedHeaders` (`KnownProxies`, `KnownNetworks`, `ForwardLimit`, `TrustAllProxies`).
 - `IdentityServer:AllowedHosts` - additional host names for the host filter (`*` disables it).
-- `IdentityServer:IssuerUri` - explicit issuer, defaults to `PublicOrigin`.
+- `IdentityServer:IssuerUri` - explicit issuer (`Strict` default: `PublicOrigin`).
 - `IdentityServer:Signing:MaxLifetimeSeconds`.
 - `IdentityServer:Migrations:Enabled` - seeding independent of the environment.
 - Random one-time admin password (logged once, must be changed at first login) when
@@ -55,10 +63,12 @@ recommendations after the update (including renewing the signing certificate).
 
 ### Changed
 
-- **Breaking:** behind a reverse proxy, `KnownProxies` / `KnownNetworks` must be configured.
-- **Breaking:** with `PublicOrigin` set, requests for other host names get `400`; Kubernetes health
-  probes must send a `Host` header (see `dist/kubernetes/deployment.yaml`).
-- **Breaking:** the issuer is no longer derived from the request.
+- Forwarded headers are only accepted from trusted proxies (`Compatible`: loopback and private
+  networks unless `KnownProxies` / `KnownNetworks` is set; `Strict`: loopback only).
+- Host filtering: requests for other host names than `PublicOrigin` are reported (`Compatible`) or
+  rejected with `400` (`Strict` or `AllowedHosts` set); Kubernetes health probes send a `Host` header.
+- `Strict`: the issuer is `PublicOrigin` and no longer derived from the request.
+- `dist`/`deploy` templates set `IdentityServer:Security:Mode=Strict` for new installations.
 - **Breaking:** inline JavaScript in custom views is blocked by the CSP.
 - **Breaking:** the Signing API requires the scope `signing-api` (clients) or the role
   `identityserver-signing-administrator` (users), rejects reserved claims, limits the lifetime and issues
@@ -79,7 +89,8 @@ recommendations after the update (including renewing the signing certificate).
 - `XForwardedProtoMiddleware`; the setting `IdentityServer:AddXForwardedProtoMiddleware` is ignored and
   logs a warning.
 - Default admin passwords in the deployment templates.
-- SVG as a format for uploaded logos and backgrounds.
+- SVG as a format for uploaded logos and backgrounds (stored SVG images are still delivered, with a
+  Content-Security-Policy that blocks scripts).
 
 ### Fixed
 

@@ -399,8 +399,8 @@ Update
 
 .. important::
 
-    Update von Version ``7.26.5001`` oder älter? Zuerst :doc:`upgrade-security-release` lesen - hinter
-    einem Ingress oder Proxy muss die Konfiguration angepasst werden.
+    Update von Version ``7.26.5001`` oder älter? Zuerst :doc:`upgrade-security-release` lesen - es funktioniert
+    ohne Config-Änderung; die Admin-Seite *Security Check* zeigt, was nachgeschärft werden sollte.
 
 Das neueste Image laden und einen Rolling-Restart auslösen:
 

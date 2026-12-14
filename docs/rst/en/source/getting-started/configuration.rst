@@ -706,6 +706,27 @@ entries are skipped.
 The full list of seedable entries is shown in :doc:`installation-docker-compose` and
 :doc:`installation-kubernetes`.
 
+Section ``Security``
+--------------------
+
+.. code:: javascript
+
+    "Security": {
+        "Mode": "Strict",              // Compatible (default) | Strict
+        "AllowInlineScripts": false    // default: false
+    }
+
+* **Mode:** Decides what happens when security-relevant settings are **missing** (settings you configure
+  always apply). ``Compatible`` (default) keeps existing installations working: forwarded headers are
+  also accepted from private networks, host filtering only reports unknown hosts, and the issuer is
+  derived from the request. ``Strict`` uses the strict values (loopback only, unknown hosts are
+  rejected, issuer = ``PublicOrigin``) and requires ``PublicOrigin``. The admin page **Security Check**
+  (system administrators) and the startup log show what should be configured before switching to
+  ``Strict``. Details: :doc:`upgrade-security-release`.
+* **AllowInlineScripts:** Allows inline JavaScript in the Content Security Policy
+  (``script-src 'unsafe-inline'``) for custom views that cannot be changed right away. Reported by the
+  Security Check. See :doc:`../internals/security-headers`.
+
 Reverse proxy, forwarded headers and host filtering
 ---------------------------------------------------
 
@@ -728,9 +749,11 @@ Reverse proxy, forwarded headers and host filtering
   terminates TLS (the container itself speaks HTTP) set this to ``false``.
 
 * **ForwardedHeaders:** ``X-Forwarded-For``, ``X-Forwarded-Proto`` and ``X-Forwarded-Host`` are **only** accepted
-  from trusted proxies. By default only loopback (``127.0.0.0/8``, ``::1``) is trusted. If the proxy reaches the
-  container from another address (Docker network, Kubernetes ingress controller, ...), add its address to
-  **KnownProxies** or its network to **KnownNetworks**; otherwise the server sees the proxy's IP address instead of
+  from trusted proxies. Loopback (``127.0.0.0/8``, ``::1``) is always trusted. Without **KnownProxies** /
+  **KnownNetworks**, the ``Compatible`` security mode additionally trusts all private networks (``10.0.0.0/8``,
+  ``172.16.0.0/12``, ``192.168.0.0/16``, ``fc00::/7``); ``Strict`` trusts loopback only. Add the address of your
+  proxy to **KnownProxies** or its network to **KnownNetworks** (then only these are trusted); otherwise in
+  ``Strict`` mode the server sees the proxy's IP address instead of
   the client's (rate limiting, bot detection) and the scheme ``http`` instead of ``https``.
   Keep the trusted networks as narrow as possible: every host in them can set arbitrary client IPs.
   **TrustAllProxies** restores the old behaviour (headers from every client are trusted) and logs a warning at
@@ -739,12 +762,15 @@ Reverse proxy, forwarded headers and host filtering
 * **Host filtering:** When ``PublicOrigin`` is set, requests are only accepted if their host (after evaluating the
   forwarded headers of a trusted proxy) is the host of ``PublicOrigin``, ``localhost``/``127.0.0.1``/``[::1]`` or an
   entry of **AllowedHosts** (e.g. the internal service name, if other containers call the server directly;
-  wildcards such as ``*.example.com`` are allowed). Other requests receive ``400 Bad Request``.
+  wildcards such as ``*.example.com`` are allowed). Other requests receive ``400 Bad Request`` - in the
+  ``Compatible`` security mode only once **AllowedHosts** is set; until then they are only reported on the
+  Security Check page.
   ``AllowedHosts: "*"`` disables the filter. If ASP.NET Core's top-level ``AllowedHosts`` setting is configured, that
   filter is used instead (note: it checks the raw ``Host`` header *before* forwarded headers are evaluated).
 
-* **IssuerUri:** The ``iss`` of all tokens and the discovery document. Defaults to ``PublicOrigin`` (without trailing
-  slash) and is no longer derived from the request host. Only set it if the issuer must differ from ``PublicOrigin``.
+* **IssuerUri:** The ``iss`` of all tokens and the discovery document. In the ``Strict`` security mode it defaults to
+  ``PublicOrigin`` (without trailing slash); in ``Compatible`` mode it is derived from the request as in earlier
+  versions until it is set. Set it to the issuer your clients expect.
 
 * **AddXForwardedProtoMiddleware:** *obsolete and ignored* (logs a warning). ``X-Forwarded-Proto`` is evaluated by the
   forwarded headers handling above, for trusted proxies only.

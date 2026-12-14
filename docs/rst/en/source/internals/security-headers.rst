@@ -30,6 +30,11 @@ attributes keep working.
     overridden Razor views) that use inline JavaScript **no longer work**. The browser blocks them
     and reports a CSP violation in the developer console.
 
+    If such views cannot be changed right away, ``IdentityServer:Security:AllowInlineScripts: true``
+    adds ``'unsafe-inline'`` to ``script-src`` again. This weakens the protection against injected
+    script and is reported on the admin page *Security Check* - move the code into ``.js`` files and
+    remove the setting as soon as possible.
+
 What is blocked
 ---------------
 

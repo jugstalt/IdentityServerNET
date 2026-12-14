@@ -392,8 +392,8 @@ Updating
 
 .. important::
 
-    Updating from version ``7.26.5001`` or older? Read :doc:`upgrade-security-release` first - behind
-    an ingress or proxy the configuration must be adjusted.
+    Updating from version ``7.26.5001`` or older? Read :doc:`upgrade-security-release` first - it works without
+    configuration changes; the admin page *Security Check* shows what should be tightened.
 
 Pull the latest image and trigger a rolling restart:
 

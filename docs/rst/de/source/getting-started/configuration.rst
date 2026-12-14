@@ -715,6 +715,27 @@ bereits vorhandene Einträge werden übersprungen.
 Die vollständige Liste der Seeding-Einträge steht unter :doc:`installation-docker-compose` und
 :doc:`installation-kubernetes`.
 
+Abschnitt ``Security``
+----------------------
+
+.. code:: javascript
+
+    "Security": {
+        "Mode": "Strict",              // Compatible (Standard) | Strict
+        "AllowInlineScripts": false    // Standard: false
+    }
+
+* **Mode:** Bestimmt, was passiert, wenn sicherheitsrelevante Einstellungen **fehlen** (konfigurierte
+  Einstellungen gelten immer). ``Compatible`` (Standard) hält bestehende Installationen lauffähig:
+  Forwarded-Header werden auch aus privaten Netzen übernommen, der Host-Filter meldet unbekannte Hosts nur,
+  und der Issuer wird aus der Anfrage gebildet. ``Strict`` verwendet die strengen Werte (nur Loopback,
+  unbekannte Hosts werden abgewiesen, Issuer = ``PublicOrigin``) und setzt ``PublicOrigin`` voraus. Die
+  Admin-Seite **Security Check** (System-Administratoren) und das Start-Log zeigen, was vor dem Wechsel auf
+  ``Strict`` konfiguriert werden sollte. Details: :doc:`upgrade-security-release`.
+* **AllowInlineScripts:** Erlaubt Inline-JavaScript in der Content Security Policy
+  (``script-src 'unsafe-inline'``) für eigene Views, die sich nicht sofort umstellen lassen. Der Security
+  Check meldet das. Siehe :doc:`../internals/security-headers`.
+
 Reverse Proxy, Forwarded-Header und Host-Filter
 -----------------------------------------------
 
@@ -737,9 +758,11 @@ Reverse Proxy, Forwarded-Header und Host-Filter
   TLS terminiert (der Container selbst spricht HTTP), auf ``false`` setzen.
 
 * **ForwardedHeaders:** ``X-Forwarded-For``, ``X-Forwarded-Proto`` und ``X-Forwarded-Host`` werden **nur** von
-  vertrauenswürdigen Proxies übernommen. Standardmäßig ist nur Loopback (``127.0.0.0/8``, ``::1``) vertrauenswürdig.
-  Erreicht der Proxy den Container von einer anderen Adresse (Docker-Netzwerk, Kubernetes-Ingress-Controller, ...),
-  muss dessen Adresse unter **KnownProxies** bzw. dessen Netz unter **KnownNetworks** eingetragen werden. Sonst sieht
+  vertrauenswürdigen Proxies übernommen. Loopback (``127.0.0.0/8``, ``::1``) ist immer vertrauenswürdig. Ohne
+  **KnownProxies** / **KnownNetworks** vertraut der Security-Modus ``Compatible`` zusätzlich allen privaten Netzen
+  (``10.0.0.0/8``, ``172.16.0.0/12``, ``192.168.0.0/16``, ``fc00::/7``); ``Strict`` vertraut nur Loopback. Die Adresse
+  des Proxys unter **KnownProxies** bzw. sein Netz unter **KnownNetworks** eintragen (dann gelten nur diese). Sonst sieht
+  im Modus ``Strict``
   der Server die IP-Adresse des Proxies statt der des Clients (Rate-Limiting, Bot-Erkennung) und das Schema ``http``
   statt ``https``. Die vertrauenswürdigen Netze so eng wie möglich wählen: Jeder Host darin kann beliebige Client-IPs
   vorgeben. **TrustAllProxies** stellt das alte Verhalten wieder her (Header von jedem Client werden übernommen) und
@@ -748,14 +771,16 @@ Reverse Proxy, Forwarded-Header und Host-Filter
 * **Host-Filter:** Ist ``PublicOrigin`` gesetzt, werden nur Anfragen angenommen, deren Host (nach Auswertung der
   Forwarded-Header eines vertrauenswürdigen Proxies) der Host von ``PublicOrigin``, ``localhost``/``127.0.0.1``/``[::1]``
   oder ein Eintrag aus **AllowedHosts** ist (z. B. der interne Service-Name, wenn andere Container den Server direkt
-  aufrufen; Platzhalter wie ``*.example.com`` sind erlaubt). Andere Anfragen erhalten ``400 Bad Request``.
+  aufrufen; Platzhalter wie ``*.example.com`` sind erlaubt). Andere Anfragen erhalten ``400 Bad Request`` - im
+  Security-Modus ``Compatible`` erst, wenn **AllowedHosts** gesetzt ist; bis dahin werden sie nur auf der Seite
+  Security Check gemeldet.
   ``AllowedHosts: "*"`` schaltet den Filter ab. Ist die ASP.NET-Core-Einstellung ``AllowedHosts`` (oberste Ebene)
   gesetzt, gilt stattdessen dieser Filter (Achtung: er prüft den rohen ``Host``-Header *vor* der Auswertung der
   Forwarded-Header).
 
-* **IssuerUri:** Der ``iss`` aller Tokens und des Discovery-Dokuments. Standard ist ``PublicOrigin`` (ohne
-  abschließenden ``/``); er wird nicht mehr aus dem Host der Anfrage abgeleitet. Nur setzen, wenn der Issuer von
-  ``PublicOrigin`` abweichen muss.
+* **IssuerUri:** Der ``iss`` aller Tokens und des Discovery-Dokuments. Im Security-Modus ``Strict`` ist der Standard
+  ``PublicOrigin`` (ohne abschließenden ``/``); im Modus ``Compatible`` wird er wie in früheren Versionen aus der
+  Anfrage gebildet, solange er nicht gesetzt ist. Auf den Issuer setzen, den die Clients erwarten.
 
 * **AddXForwardedProtoMiddleware:** *veraltet und ohne Wirkung* (es wird eine Warnung geloggt). ``X-Forwarded-Proto``
   wird von der oben beschriebenen Forwarded-Header-Auswertung berücksichtigt, nur für vertrauenswürdige Proxies.

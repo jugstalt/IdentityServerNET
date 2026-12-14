@@ -1,110 +1,75 @@
 Upgrading to the v7 security release
 ====================================
 
-This release fixes several security vulnerabilities; all installations should update. Some of the fixes deliberately change
-behaviour. This chapter explains what you have to check **before** and **after** updating an existing
-installation (versions up to and including ``7.26.5001``).
+This release fixes several security vulnerabilities; all installations should update. It explains what
+changes for an existing installation (versions up to and including ``7.26.5001``) and how to tighten
+the configuration afterwards.
 
-.. warning::
+.. note::
 
-    If your server runs behind a reverse proxy, ingress controller or load balancer (Kubernetes,
-    Docker Compose with nginx/Traefik, ...), **you must adjust the configuration** - otherwise rate
-    limiting affects all users together and the discovery document contains ``http://`` addresses.
-    See :ref:`upgrade-required`.
+    **The update works without configuration changes.** As long as ``IdentityServer:Security:Mode`` is
+    not set, the server runs in the ``Compatible`` mode: settings that are missing fall back to values
+    that keep existing installations working - also behind a reverse proxy or ingress controller.
+    The admin page **Security Check** then shows which settings should be tightened.
 
-Who has to change what?
------------------------
+Security mode
+-------------
+
+.. code:: javascript
+
+    "IdentityServer": {
+        "Security": {
+            "Mode": "Strict"   // Compatible (default) | Strict
+        }
+    }
+
+The mode only decides what happens when a setting is **missing**. Settings you configure explicitly
+always apply, in both modes.
 
 .. list-table::
    :header-rows: 1
-   :widths: 30 70
+   :widths: 28 36 36
 
-   * - Deployment
-     - Required changes
-   * - Kubernetes with ingress
-     - ``KNOWNNETWORKS``, ``Host`` header for health probes, check ``ALLOWEDHOSTS`` and issuer
-   * - Docker / Docker Compose behind a proxy
-     - ``KNOWNNETWORKS`` (Docker network), check ``ALLOWEDHOSTS`` and issuer
-   * - Windows (IIS) / Linux with a proxy **on the same host**
-     - Usually nothing - loopback is trusted by default. Check ``PublicOrigin`` and issuer.
-   * - Directly reachable without a proxy
-     - Check ``PublicOrigin`` and issuer.
+   * - Missing setting
+     - ``Compatible`` (default)
+     - ``Strict``
+   * - ``ForwardedHeaders:KnownProxies`` / ``KnownNetworks``
+     - Forwarded headers are accepted from loopback **and all private networks** (``10.0.0.0/8``,
+       ``172.16.0.0/12``, ``192.168.0.0/16``, ``fc00::/7``)
+     - Forwarded headers are accepted from loopback only
+   * - ``AllowedHosts``
+     - Requests for other host names than the ``PublicOrigin`` host are **reported, not rejected**
+     - Requests for unknown host names get ``400 Bad Request``
+   * - ``IssuerUri``
+     - The issuer is derived from the request, as in earlier versions
+     - The issuer is ``PublicOrigin``
+   * - ``PublicOrigin``
+     - Links in e-mails are built from the request
+     - The server does not start
 
-Independent of the deployment, some changes affect clients, admins and custom views - see
+Independent of the mode, some changes affect clients, admins and custom views - see
 :ref:`upgrade-behaviour`.
 
-Why the new configuration matters
----------------------------------
+Recommended steps after the update
+----------------------------------
 
-The new settings are part of the security fixes. They make sure that values which an outside caller
-can influence no longer affect security-relevant decisions.
+1. Log in as system administrator and open **Admin → Security Check**. The start page of the admin
+   area shows a summary as long as there are open points. The same findings are written to the log at
+   startup.
+2. Work through the points below. Points marked as *observed* are based on real requests: let the
+   server run for a while (with typical traffic, health probes and internal callers) before relying on
+   them. With several instances or pods, each one shows its own observations.
+3. When all points are resolved, set ``IdentityServer:Security:Mode`` to ``Strict``.
 
-Forwarded headers only from trusted proxies (``KnownProxies`` / ``KnownNetworks``)
-    Headers such as ``X-Forwarded-For`` decide which client IP address the server sees (rate limiting,
-    bot detection) and which scheme and host it uses. Such headers must only be accepted from your own
-    proxies. The server can only do that if it knows their addresses - without this setting it ignores
-    your proxy as well, and then sees only one client IP (the proxy's) and ``http`` instead of ``https``.
+.. _upgrade-hardening:
 
-Host filter and ``PublicOrigin``
-    Links in e-mails, the issuer and the addresses in the discovery document must always point to your
-    real public address. ``PublicOrigin`` is now the only source for them, and the host filter rejects
-    requests for unknown host names. That is why health probes and internal callers have to send a
-    known host (``localhost`` or an entry in ``AllowedHosts``).
+Trusted proxies (``ForwardedHeaders``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Fixed issuer (``IssuerUri``)
-    Clients check that the ``iss`` of every token matches the issuer they expect. The issuer is now a
-    fixed configuration value; it only has to match the previous value exactly, or clients reject the
-    tokens after the update.
-
-Production mode and an explicit seeding flag (``Migrations:Enabled``)
-    ``Development`` mode is meant for local development only: it shows detailed error pages, logs more
-    data and sends no HSTS header. Seeding now has its own switch, so reachable servers can always run
-    in ``Production``. Without an explicit password a random one-time admin password is generated.
-
-Limits for the signing API (``Signing:MaxLifetimeSeconds``)
-    Tokens created with the payload signing API are meant for signed data, not for authentication.
-    Their content and lifetime are now restricted accordingly (default 24 h).
-
-Rate limit for account e-mails (``RateLimiting:AccountMail``)
-    Every registration or *forgot password* submission sends an e-mail. The limit prevents the server
-    from being misused to send large numbers of e-mails.
-
-Before the update
------------------
-
-Write down the current issuer. It must stay exactly the same after the update:
-
-.. code:: bash
-
-    curl -s https://<your-host>/.well-known/openid-configuration | jq -r .issuer
-
-.. code:: powershell
-
-    (Invoke-RestMethod https://<your-host>/.well-known/openid-configuration).issuer
-
-.. _upgrade-required:
-
-Required configuration changes
-------------------------------
-
-1. Trust the reverse proxy (``ForwardedHeaders``)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Until now the headers ``X-Forwarded-For``, ``X-Forwarded-Proto`` and ``X-Forwarded-Host`` were accepted
-**from every client**. Now these headers are only accepted from trusted proxies -
-by default only from loopback (``127.0.0.1``, ``::1``).
-
-If your proxy reaches the server from a different address, the server now ignores the headers after the
-update:
-
-* every request appears to come from the proxy's IP address, so **all clients share one rate limit**
-  (30 requests per minute on ``/connect/token``, 10 per 10 minutes for registration and
-  *forgot password*),
-* the server sees ``http`` instead of ``https``, so the endpoint addresses in the discovery document
-  start with ``http://`` and clients that require HTTPS metadata fail.
-
-Add the proxy's network (or address) - as narrow as possible, because every host in it can fake
-client IP addresses:
+Headers such as ``X-Forwarded-For`` decide which client IP address the server sees (rate limiting, bot
+detection) and which scheme and host it uses. They must only be accepted from your own proxies. In the
+``Compatible`` mode every host in a private network is trusted - configure the network or addresses of
+your proxy as narrowly as possible:
 
 .. code:: yaml
 
@@ -113,23 +78,37 @@ client IP addresses:
 
 .. code:: bash
 
-    # Docker Compose: .env - Docker networks are usually within 172.16.0.0/12
+    # Docker Compose: .env - network of the proxy container
     IDENTITYSERVER__FORWARDEDHEADERS__KNOWNNETWORKS=172.18.0.0/16
 
 Single proxy addresses go into ``IDENTITYSERVER__FORWARDEDHEADERS__KNOWNPROXIES``. The IP addresses of
 the ingress pods can be found with ``kubectl get pods -n <ingress-namespace> -o wide``, the Docker
 network with ``docker network inspect <network>``.
 
+The Security Check reports requests with forwarded headers from addresses that are **not** trusted
+(the headers are ignored for them) - if that is your proxy, add its address. Without trusted proxy,
+all clients share the proxy's IP address (one rate limit for everybody) and the server sees ``http``
+instead of ``https``.
+
 All options are described in :doc:`configuration` (section *Reverse proxy, forwarded headers and host
 filtering*).
 
-2. Health probes need a ``Host`` header (Kubernetes)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Host filtering (``AllowedHosts``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-New: when ``PublicOrigin`` is set, the server only accepts requests for the host of ``PublicOrigin``,
-``localhost`` and the hosts listed in ``AllowedHosts``; all others get ``400 Bad Request``. The kubelet
-sends the pod IP as host, so the probes fail and Kubernetes keeps restarting the pod. Add the header to
-**both** probes in ``deployment.yaml``:
+Links in e-mails, the issuer and the addresses in the discovery document must always point to your
+public address. Host filtering rejects requests for unknown host names. In the ``Compatible`` mode it
+only reports them: the Security Check lists the host names it has seen. Add the legitimate ones -
+typically internal service names other containers use:
+
+.. code:: yaml
+
+    IDENTITYSERVER__ALLOWEDHOSTS: "identityserver,identityserver.<namespace>.svc.cluster.local"
+
+As soon as ``AllowedHosts`` is set (or the mode is ``Strict``), requests for other hosts get
+``400 Bad Request``. ``PublicOrigin`` and ``localhost`` are always allowed.
+
+Health probes and monitoring that call the server by IP address must then send a known host:
 
 .. code:: yaml
 
@@ -141,61 +120,30 @@ sends the pod IP as host, so the probes fail and Kubernetes keeps restarting the
           - name: Host
             value: localhost
 
-The same applies to external monitoring that calls the server by IP address.
+Issuer (``IssuerUri``)
+~~~~~~~~~~~~~~~~~~~~~~
 
-3. ``PublicOrigin`` must be set
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-``IDENTITYSERVER__PUBLICORIGIN`` is now the basis for the issuer, the host filter and all links in
-e-mails. It must contain exactly the URL your users and clients use (with path, if the server runs under
-a path). Without ``PublicOrigin`` the host filter is off and links are built from the request.
-
-Check these settings
---------------------
-
-4. Internal calls via service name (``AllowedHosts``)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-If other pods or containers call the server directly - e.g. an API with
-``Authority=http://identityserver:8080`` - they now get ``400 Bad Request``. Allow the internal names:
+Clients check that the ``iss`` of every token matches the issuer they expect. In the ``Compatible``
+mode the issuer is still derived from the request host, which a caller can influence. The Security
+Check shows the issuer derived from real requests and warns when it differs from the value
+``Strict`` would use (``PublicOrigin`` without trailing slash). Pin the value your clients expect:
 
 .. code:: yaml
 
-    IDENTITYSERVER__ALLOWEDHOSTS: "identityserver,identityserver.<namespace>.svc.cluster.local"
+    IDENTITYSERVER__ISSUERURI: "https://auth.example.com"
 
-Requests through the ingress are not affected as long as the ingress forwards the original host
-(default for nginx-ingress).
+``PublicOrigin``
+~~~~~~~~~~~~~~~~
 
-5. Issuer unchanged?
-~~~~~~~~~~~~~~~~~~~~
+``IDENTITYSERVER__PUBLICORIGIN`` is the basis for links in e-mails, host filtering and the issuer. It
+must contain exactly the URL your users and clients use (with path, if the server runs under a path).
 
-The issuer (``iss``) is now always ``PublicOrigin`` (without trailing slash) and no longer derived from
-the request. If the value noted before the update differs (trailing slash, upper/lower case, path),
-clients reject the tokens. In that case set the old value explicitly:
+Production mode and seeding
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. code:: yaml
-
-    IDENTITYSERVER__ISSUERURI: "<previous issuer>"
-
-6. Remove obsolete keys
-~~~~~~~~~~~~~~~~~~~~~~~
-
-These keys from older templates never had an effect (wrong name) or are ignored now:
-
-.. code:: yaml
-
-    IDENTITYSERVER__CONFIGURE__USEHTTPSREDIRECTION: "false"         # correct: IDENTITYSERVER__USEHTTPSREDIRECTION
-    IDENTITYSERVER__CONFIGURE__ADDXFORWARDEDPROTOMIDDLEWARE: "true" # obsolete, use KNOWNNETWORKS
-    IDENTITYSERVER__ADDXFORWARDEDPROTOMIDDLEWARE: "true"            # obsolete, logs a warning
-
-If TLS ends at the proxy, set ``IDENTITYSERVER__USEHTTPSREDIRECTION`` to ``"false"``.
-
-7. Production mode and seeding
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Older templates set ``ASPNETCORE_ENVIRONMENT=Development``. Never run a reachable server in this mode
-(stack traces, logging of personal data, no HSTS). Switch to ``Production``. Seeding is controlled by
-its own flag now - an existing installation usually does not need it:
+Older templates set ``ASPNETCORE_ENVIRONMENT=Development``. ``Development`` is meant for local
+development only (detailed error pages, logging of personal data, no HSTS). Switch to ``Production``.
+Seeding has its own switch - an existing installation usually does not need it:
 
 .. code:: yaml
 
@@ -205,10 +153,28 @@ its own flag now - an existing installation usually does not need it:
 
 See :doc:`configuration` (section *Migrations*).
 
+Obsolete settings
+~~~~~~~~~~~~~~~~~
+
+These keys from older templates have no effect and can be removed:
+
+.. code:: yaml
+
+    IDENTITYSERVER__CONFIGURE__USEHTTPSREDIRECTION: "false"         # correct: IDENTITYSERVER__USEHTTPSREDIRECTION
+    IDENTITYSERVER__CONFIGURE__ADDXFORWARDEDPROTOMIDDLEWARE: "true" # obsolete, use KNOWNNETWORKS
+    IDENTITYSERVER__ADDXFORWARDEDPROTOMIDDLEWARE: "true"            # obsolete, logs a warning
+
+Signing certificate
+~~~~~~~~~~~~~~~~~~~
+
+**Renew the signing certificate** after the update. Tokens issued by older versions stay valid until
+they expire; a new certificate invalidates them. Side effect: all existing sessions and tokens expire
+once. The Security Check points this out while the certificate is older than the security release.
+
 .. _upgrade-behaviour:
 
-Behaviour changes without configuration
----------------------------------------
+Behaviour changes in every mode
+-------------------------------
 
 **Clients and APIs**
 
@@ -219,8 +185,7 @@ Behaviour changes without configuration
   ``identityserver-signing-administrator``. See :doc:`../accessories/signing`.
 * **Secrets Vault API** and **Signing API** only accept genuine access tokens (``typ=at+jwt`` with a
   ``client_id`` claim).
-* **Locked users** and users who must change their password get no more tokens - also not via refresh
-  token or the password grant.
+* **Locked users** and users who must change their password get no more tokens.
 
 **Users**
 
@@ -235,26 +200,20 @@ Behaviour changes without configuration
 * **Data transfer:** each area (users, roles, clients, resources) requires the corresponding admin role.
   Exports contain no credentials (password hashes, 2FA data) unless the system admin explicitly
   includes them.
-* **Logos and backgrounds** are only delivered as PNG, JPEG or WebP; old SVG logos are no longer shown.
+* SVG logos and backgrounds are delivered with a Content Security Policy that blocks scripts.
 
 **Custom views and extensions**
 
-* Inline JavaScript (``<script>`` blocks, ``onclick="..."``) is blocked by the browser. See
-  :doc:`../internals/security-headers`.
-
-**Recommendation:** **renew the signing certificate** after the update. Tokens issued by older
-versions stay valid until they expire; a new certificate invalidates them. Side effect: all existing sessions and tokens expire once.
-
-After the update
-----------------
-
-1. All pods/containers become *ready* (health probes succeed).
-2. ``issuer`` in the discovery document is unchanged and all endpoint addresses start with ``https://``.
-3. The log contains no warnings about ``TrustAllProxies`` or ``AddXForwardedProtoMiddleware``.
-4. A login via a client works, and so do internal API calls.
+* Inline JavaScript (``<script>`` blocks, ``onclick="..."``) is blocked by the browser. If custom views
+  cannot be changed right away, ``IdentityServer:Security:AllowInlineScripts: true`` allows it again
+  (reported by the Security Check). See :doc:`../internals/security-headers`.
 
 Troubleshooting
 ---------------
+
+Most of these symptoms only occur in the ``Strict`` mode or after setting ``KnownNetworks`` /
+``AllowedHosts``. To get a broken installation running again quickly, set
+``IdentityServer:Security:Mode`` to ``Compatible`` and check the Security Check page.
 
 .. list-table::
    :header-rows: 1
@@ -267,13 +226,15 @@ Troubleshooting
    * - Discovery document contains ``http://`` addresses
      - Same cause: ``X-Forwarded-Proto`` of the proxy is ignored. Set ``KNOWNNETWORKS``.
    * - ``400 Bad Request`` (empty page)
-     - Host filter: the request host is neither ``PublicOrigin`` nor in ``ALLOWEDHOSTS``. Add the host
+     - Host filtering: the request host is neither ``PublicOrigin`` nor in ``ALLOWEDHOSTS``. Add the host
        or send a matching ``Host`` header (probes).
    * - Pods restart continuously
-     - Health probes without ``Host`` header (see step 2).
+     - Health probes without ``Host`` header (see *Host filtering*).
    * - Clients report *invalid issuer*
      - Issuer differs from before. Set ``ISSUERURI`` to the previous value.
+   * - Server does not start: *Strict requires IdentityServer:PublicOrigin*
+     - Set ``PUBLICORIGIN`` or use the ``Compatible`` mode.
    * - Signing API returns ``403``
      - Client lacks the scope ``signing-api``.
    * - Buttons or scripts in custom views do nothing, CSP errors in the browser console
-     - Inline JavaScript is blocked. Move it into ``.js`` files.
+     - Inline JavaScript is blocked. Move it into ``.js`` files or set ``ALLOWINLINESCRIPTS`` temporarily.

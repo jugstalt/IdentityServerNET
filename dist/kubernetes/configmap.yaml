@@ -22,6 +22,15 @@ data:
   IDENTITYSERVER__CONNECTIONSTRINGS__LITEDB: "/home/app/identityserver-net/is_identityserver-net.db"
   # IDENTITYSERVER__CONNECTIONSTRINGS__SQLITE: "Data Source=/home/app/identityserver-net/is.sqlite"
 
+  # ── Security mode ───────────────────────────────────────────────────────────
+  # Strict: missing settings fall back to the strict values (forwarded headers
+  # from loopback/KNOWNNETWORKS only, unknown hosts rejected, issuer = PUBLICORIGIN).
+  # Compatible (default when not set) keeps older installations working and
+  # reports what should be configured on the admin page "Security Check".
+  # If something stops working, switch to "Compatible" temporarily and check
+  # that page.
+  IDENTITYSERVER__SECURITY__MODE: "Strict"
+
   # ── Reverse-proxy / HTTPS termination ───────────────────────────────────────
   # Behind an ingress controller that terminates TLS:
   IDENTITYSERVER__USEHTTPSREDIRECTION: "false"

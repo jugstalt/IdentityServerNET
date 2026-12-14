@@ -33,6 +33,11 @@ Styles sind weniger streng geregelt (``style-src 'self' 'unsafe-inline'``): ``<s
     **funktionieren nicht mehr**. Der Browser blockiert sie und meldet in der Entwicklerkonsole
     eine CSP-Verletzung.
 
+    Lassen sich solche Views nicht sofort umstellen, fügt ``IdentityServer:Security:AllowInlineScripts: true``
+    ``'unsafe-inline'`` wieder zu ``script-src`` hinzu. Das schwächt den Schutz gegen eingeschleustes
+    Script und wird auf der Admin-Seite *Security Check* gemeldet - den Code möglichst bald in
+    ``.js``-Dateien verschieben und die Einstellung wieder entfernen.
+
 Was blockiert wird
 ------------------
 

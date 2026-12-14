@@ -11,8 +11,8 @@ Die notwendigen Dateien befinden sich im Repository unter
 
 .. important::
 
-    Update von Version ``7.26.5001`` oder älter? Zuerst :doc:`upgrade-security-release` lesen - hinter
-    einem Proxy muss die Konfiguration angepasst werden.
+    Update von Version ``7.26.5001`` oder älter? Zuerst :doc:`upgrade-security-release` lesen - es funktioniert
+    ohne Config-Änderung; die Admin-Seite *Security Check* zeigt, was nachgeschärft werden sollte.
 
 Schnellstart
 ------------

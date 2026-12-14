@@ -11,8 +11,8 @@ The required files are located in the repository under
 
 .. important::
 
-    Updating from version ``7.26.5001`` or older? Read :doc:`upgrade-security-release` first - behind
-    a proxy the configuration must be adjusted.
+    Updating from version ``7.26.5001`` or older? Read :doc:`upgrade-security-release` first - it works without
+    configuration changes; the admin page *Security Check* shows what should be tightened.
 
 Quick start
 -----------
