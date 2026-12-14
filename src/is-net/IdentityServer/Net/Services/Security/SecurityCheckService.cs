@@ -22,12 +22,22 @@ public enum SecurityCheckStatus
     Warning = 2
 }
 
+/// <param name="Id">Stable identifier of the check.</param>
+/// <param name="Status">Risk: Ok, Info (recommendation) or Warning.</param>
+/// <param name="Title">Short name of the checked topic.</param>
+/// <param name="ConfigKey">The configuration key(s) concerned (null if none).</param>
+/// <param name="CurrentValue">The effective value / behaviour right now.</param>
+/// <param name="RecommendedValue">What should be configured (null if nothing to do).</param>
+/// <param name="Description">Why it matters and what to do.</param>
+/// <param name="Details">Runtime observations or further values (e.g. hosts seen).</param>
 public record SecurityCheckResult(
     string Id,
     SecurityCheckStatus Status,
     string Title,
+    string? ConfigKey,
+    string CurrentValue,
+    string? RecommendedValue,
     string Description,
-    string? ConfigKey = null,
     IReadOnlyList<string>? Details = null);
 
 /// <summary>
@@ -44,6 +54,8 @@ public class SecurityCheckService
     /// Signing certificates created before this date were in use while older versions were running.
     /// </summary>
     public static readonly DateTime SecurityReleaseDate = new(2026, 12, 13, 0, 0, 0, DateTimeKind.Utc);
+
+    private const string NotSet = "(not set)";
 
     private static readonly string[] ObsoleteKeys =
     [
@@ -74,8 +86,12 @@ public class SecurityCheckService
         var results = StaticChecks().ToList();
         results.Add(await SigningCertificateCheckAsync());
 
+        // stable order within a status: the order of the checks
         return results
-            .OrderByDescending(r => r.Status)
+            .Select((r, i) => (r, i))
+            .OrderByDescending(x => x.r.Status)
+            .ThenBy(x => x.i)
+            .Select(x => x.r)
             .ToList();
     }
 
@@ -102,110 +118,148 @@ public class SecurityCheckService
         foreach (var result in StaticChecks().Where(r => r.Status != SecurityCheckStatus.Ok && r.Id != "environment"))
         {
             var level = result.Status == SecurityCheckStatus.Warning ? LogLevel.Warning : LogLevel.Information;
-            logger.Log(level, "Security check: {Title} - {Description}{ConfigKey}",
+            logger.Log(level, "Security check: {Title} - {Description} [{ConfigKey}: current {Current}, recommended {Recommended}]",
                 result.Title,
                 result.Description,
-                result.ConfigKey is null ? "" : $" ({result.ConfigKey})");
+                result.ConfigKey ?? "-",
+                result.CurrentValue,
+                result.RecommendedValue ?? "-");
         }
     }
 
     private bool IsStrict => _configuration.IsStrictSecurityMode();
 
+    private string? Value(string key)
+    {
+        var value = _configuration[key];
+        return String.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
+    private static string ListValue(IEnumerable<string> values)
+    {
+        var list = values.ToList();
+        return list.Count == 0 ? NotSet : String.Join(", ", list);
+    }
+
     private SecurityCheckResult ModeCheck()
-        => IsStrict
-            ? new("mode", SecurityCheckStatus.Ok, "Security mode",
-                "Strict: missing settings fall back to the strict values.", SecurityModeExtensions.ModeKey)
-            : new("mode", SecurityCheckStatus.Info, "Security mode",
-                "Compatible: missing settings fall back to values that keep existing installations working, but are less strict. " +
-                "Resolve the other points on this page, then set the mode to Strict.",
-                SecurityModeExtensions.ModeKey);
+    {
+        var configured = Value(SecurityModeExtensions.ModeKey);
+        var current = configured is null ? $"{NotSet} = Compatible" : _configuration.SecurityMode().ToString();
+
+        return IsStrict
+            ? new("mode", SecurityCheckStatus.Ok, "Security mode", SecurityModeExtensions.ModeKey,
+                current, null,
+                "Missing settings fall back to the strict values.")
+            : new("mode", SecurityCheckStatus.Info, "Security mode", SecurityModeExtensions.ModeKey,
+                current, "Strict",
+                "Missing settings fall back to values that keep existing installations working, but are less strict. " +
+                "Resolve the other points on this page first, then switch to Strict.");
+    }
 
     private SecurityCheckResult PublicOriginCheck()
-        => _configuration.PublicOriginUri() is null
-            ? new("public-origin", SecurityCheckStatus.Warning, "Public origin",
-                "Not set. Links in e-mails are built from the request, host filtering is disabled and the issuer is derived from the request. " +
-                "Set it to the URL users and clients use (e.g. https://auth.example.com).",
-                "IdentityServer:PublicOrigin")
-            : new("public-origin", SecurityCheckStatus.Ok, "Public origin",
-                $"Set to {_configuration["IdentityServer:PublicOrigin"]}.", "IdentityServer:PublicOrigin");
+    {
+        const string key = "IdentityServer:PublicOrigin";
+
+        return _configuration.PublicOriginUri() is null
+            ? new("public-origin", SecurityCheckStatus.Warning, "Public origin", key,
+                Value(key) ?? NotSet, "https://<public host of this server>",
+                "Links in e-mails are built from the request, host filtering is disabled and the issuer is derived from the request. " +
+                "Set it to the URL users and clients use (with path, if the server runs under a path).")
+            : new("public-origin", SecurityCheckStatus.Ok, "Public origin", key,
+                Value(key)!, null,
+                "Links in e-mails, host filtering and the issuer use this value.");
+    }
 
     private SecurityCheckResult TrustedProxiesCheck()
     {
-        const string key = "IdentityServer:ForwardedHeaders:KnownProxies / KnownNetworks";
+        const string key = ForwardedHeadersExtensions.SectionKey + ":KnownNetworks, KnownProxies";
+        var section = _configuration.GetSection(ForwardedHeadersExtensions.SectionKey);
 
         if (_configuration.TrustAllProxies())
         {
             return new("trusted-proxies", SecurityCheckStatus.Warning, "Trusted proxies",
-                "TrustAllProxies is enabled: X-Forwarded-For/-Proto/-Host are accepted from every client, so clients can fake their IP address " +
-                "(rate limiting, bot detection) and the request host. Configure the addresses of your reverse proxies instead.",
-                "IdentityServer:ForwardedHeaders:TrustAllProxies");
+                ForwardedHeadersExtensions.SectionKey + ":TrustAllProxies",
+                "true", "remove; set KnownNetworks / KnownProxies",
+                "X-Forwarded-For/-Proto/-Host are accepted from every client: clients can fake their IP address " +
+                "(rate limiting, bot detection) and the request host.");
         }
 
         if (_configuration.HasExplicitTrustedProxies())
         {
-            return new("trusted-proxies", SecurityCheckStatus.Ok, "Trusted proxies",
-                "Forwarded headers are accepted from loopback and the configured proxies only.", key);
+            var configured = ForwardedHeadersExtensions.ReadList(section.GetSection("KnownNetworks"))
+                .Concat(ForwardedHeadersExtensions.ReadList(section.GetSection("KnownProxies")));
+
+            return new("trusted-proxies", SecurityCheckStatus.Ok, "Trusted proxies", key,
+                ListValue(configured), null,
+                "Forwarded headers are accepted from loopback and these addresses only.");
         }
 
         return IsStrict
-            ? new("trusted-proxies", SecurityCheckStatus.Ok, "Trusted proxies",
-                "Forwarded headers are accepted from loopback only.", key)
-            : new("trusted-proxies", SecurityCheckStatus.Info, "Trusted proxies",
-                "Not configured: forwarded headers are accepted from loopback and all private networks (" +
-                String.Join(", ", ForwardedHeadersExtensions.PrivateNetworks) + "). " +
-                "Every host in these networks can fake client IP addresses. Configure the network or addresses of your reverse proxy as narrowly as possible.",
-                key);
+            ? new("trusted-proxies", SecurityCheckStatus.Ok, "Trusted proxies", key,
+                $"{NotSet} = loopback only", null,
+                "Forwarded headers are accepted from loopback only. Behind a reverse proxy on another host, configure its network or address.")
+            : new("trusted-proxies", SecurityCheckStatus.Info, "Trusted proxies", key,
+                $"{NotSet} = loopback + {String.Join(", ", ForwardedHeadersExtensions.PrivateNetworks)}",
+                "network or address of your reverse proxy, e.g. 10.244.0.0/16",
+                "Every host in the private networks can fake client IP addresses. Trust only your reverse proxy, as narrowly as possible. " +
+                "Without a reverse proxy, any value (e.g. 127.0.0.1) turns the private networks off.");
     }
 
     private SecurityCheckResult UntrustedForwardersCheck()
     {
+        const string key = ForwardedHeadersExtensions.SectionKey + ":KnownNetworks, KnownProxies";
         var forwarders = _observations.UntrustedForwarders;
 
         return forwarders.Count == 0
-            ? new("untrusted-forwarders", SecurityCheckStatus.Ok, "Forwarded headers from untrusted addresses",
-                "None observed since the start of this instance.")
-            : new("untrusted-forwarders", SecurityCheckStatus.Warning, "Forwarded headers from untrusted addresses",
+            ? new("untrusted-forwarders", SecurityCheckStatus.Ok, "Forwarded headers from untrusted addresses (observed)", key,
+                "none observed", null,
+                "No request with X-Forwarded-* headers from an untrusted address since the start of this instance.")
+            : new("untrusted-forwarders", SecurityCheckStatus.Warning, "Forwarded headers from untrusted addresses (observed)", key,
+                $"{forwarders.Count} address(es), see details", "add your reverse proxy's address",
                 "Requests with X-Forwarded-* headers came from addresses that are not trusted proxies; the headers were ignored. " +
-                "If one of them is your reverse proxy, add it to KnownProxies or KnownNetworks - otherwise the server sees the proxy's address " +
-                "instead of the client's and http instead of https.",
-                "IdentityServer:ForwardedHeaders:KnownProxies / KnownNetworks",
+                "If one of them is your reverse proxy, the server sees the proxy's address instead of the client's and http instead of https.",
                 Describe(forwarders));
     }
 
     private SecurityCheckResult HostFilterCheck()
     {
         const string key = "IdentityServer:AllowedHosts";
+        var configured = ForwardedHeadersExtensions.ReadList(_configuration.GetSection(key)).ToList();
+        var current = configured.Count == 0 ? NotSet : String.Join(", ", configured);
 
         if (PublicOriginHostFilteringMiddleware.GetAllowedHosts(_configuration) is null)
         {
             var reason = _configuration.PublicOriginUri() is null
-                ? "disabled because PublicOrigin is not set"
-                : "disabled (AllowedHosts contains \"*\" or ASP.NET Core's AllowedHosts filter is used)";
+                ? "Host filtering is off because PublicOrigin is not set."
+                : "Host filtering is off (AllowedHosts contains \"*\" or ASP.NET Core's AllowedHosts filter is used).";
 
-            return new("host-filter", SecurityCheckStatus.Info, "Host filtering",
-                $"Host filtering is {reason}.", key);
+            return new("host-filter", SecurityCheckStatus.Info, "Host filtering", key,
+                current + " = off", "internal host names only, e.g. identityserver",
+                reason);
         }
 
         var foreignHosts = _observations.ForeignHosts;
 
         if (PublicOriginHostFilteringMiddleware.IsReportOnly(_configuration))
         {
-            return new("host-filter", SecurityCheckStatus.Info, "Host filtering",
-                "Report-only: requests for other host names than the PublicOrigin host are not rejected. " +
+            return new("host-filter", SecurityCheckStatus.Info, "Host filtering", key,
+                $"{current} = report-only",
+                foreignHosts.Count == 0 ? "internal host names, if any" : "the legitimate hosts from the details",
+                "Requests for other host names than the PublicOrigin host are not rejected. " +
                 (foreignHosts.Count == 0
-                    ? "No such requests observed since the start of this instance. "
-                    : "Add the legitimate hosts listed below (e.g. internal service names) to AllowedHosts. ") +
-                "Host filtering blocks once AllowedHosts is set or the mode is Strict.",
-                key,
+                    ? "None observed since the start of this instance. "
+                    : "Observed host names are listed below - add legitimate ones (e.g. internal service names). ") +
+                "Host filtering blocks once AllowedHosts is set or the mode is Strict; PublicOrigin and localhost are always allowed.",
                 Describe(foreignHosts));
         }
 
         return foreignHosts.Count == 0
-            ? new("host-filter", SecurityCheckStatus.Ok, "Host filtering",
-                "Requests for unknown host names are rejected.", key)
-            : new("host-filter", SecurityCheckStatus.Info, "Host filtering",
-                "Requests for unknown host names are rejected. Rejected hosts are listed below - add legitimate ones to AllowedHosts.",
-                key,
+            ? new("host-filter", SecurityCheckStatus.Ok, "Host filtering", key,
+                $"{current} = blocking", null,
+                "Requests for unknown host names are rejected.")
+            : new("host-filter", SecurityCheckStatus.Info, "Host filtering", key,
+                $"{current} = blocking", "add legitimate hosts from the details",
+                "Requests for unknown host names are rejected. Rejected host names are listed below.",
                 Describe(foreignHosts));
     }
 
@@ -216,92 +270,103 @@ public class SecurityCheckService
         var explicitIssuer = _configuration.ExplicitIssuerUri();
         if (explicitIssuer is not null)
         {
-            return new("issuer", SecurityCheckStatus.Ok, "Issuer", $"Fixed: {explicitIssuer}.", key);
+            return new("issuer", SecurityCheckStatus.Ok, "Issuer", key,
+                explicitIssuer, null,
+                "The issuer of all tokens is fixed.");
         }
 
         var expected = _configuration.IdentityServerIssuerUri();
         if (IsStrict)
         {
-            return new("issuer", SecurityCheckStatus.Ok, "Issuer", $"Fixed from PublicOrigin: {expected}.", key);
+            return new("issuer", SecurityCheckStatus.Ok, "Issuer", key,
+                $"{NotSet} = {expected}", null,
+                "The issuer of all tokens is PublicOrigin.");
         }
 
         var observed = _observations.RequestIssuers;
         var differing = observed.Where(o => !String.Equals(o.Value, expected, StringComparison.Ordinal)).ToList();
+        var recommended = observed.Count == 1 ? observed[0].Value : "the issuer your clients expect" + (expected is null ? "" : $" (e.g. {expected})");
 
         if (differing.Count > 0)
         {
-            return new("issuer", SecurityCheckStatus.Warning, "Issuer",
-                "The issuer is derived from the request and differs from the value Strict mode would use (" + (expected ?? "-") + "). " +
-                "Clients reject tokens with a different issuer: set IssuerUri to the issuer your clients currently expect (listed below) before switching to Strict.",
-                key,
+            return new("issuer", SecurityCheckStatus.Warning, "Issuer", key,
+                $"{NotSet} = derived from request", recommended,
+                $"The issuer derived from requests (details) differs from the value Strict mode would use ({expected ?? "-"}). " +
+                "Clients reject tokens with a different issuer: pin the issuer your clients currently expect before switching to Strict.",
                 Describe(observed));
         }
 
-        return new("issuer", SecurityCheckStatus.Info, "Issuer",
-            "Not fixed: the issuer is derived from the request host, which a caller can influence. " +
-            (observed.Count > 0
-                ? "It currently matches PublicOrigin. "
-                : "") +
-            "Set IssuerUri to the issuer your clients expect.",
-            key,
+        return new("issuer", SecurityCheckStatus.Info, "Issuer", key,
+            $"{NotSet} = derived from request", recommended,
+            "The issuer is derived from the request host, which a caller can influence. " +
+            (observed.Count > 0 ? "It currently matches PublicOrigin." : "No protocol requests observed yet."),
             Describe(observed));
     }
 
     private SecurityCheckResult InlineScriptsCheck()
         => _configuration.AllowInlineScripts()
-            ? new("inline-scripts", SecurityCheckStatus.Warning, "Inline scripts",
-                "The Content Security Policy allows inline JavaScript ('unsafe-inline'). Injected HTML could execute script. " +
-                "Move the JavaScript of custom views into .js files and remove this setting.",
-                SecurityModeExtensions.AllowInlineScriptsKey)
-            : new("inline-scripts", SecurityCheckStatus.Ok, "Inline scripts",
-                "The Content Security Policy blocks inline JavaScript.", SecurityModeExtensions.AllowInlineScriptsKey);
+            ? new("inline-scripts", SecurityCheckStatus.Warning, "Inline scripts", SecurityModeExtensions.AllowInlineScriptsKey,
+                "true", "false (remove)",
+                "The Content Security Policy allows inline JavaScript ('unsafe-inline'), so injected HTML could execute script. " +
+                "Move the JavaScript of custom views into .js files.")
+            : new("inline-scripts", SecurityCheckStatus.Ok, "Inline scripts", SecurityModeExtensions.AllowInlineScriptsKey,
+                Value(SecurityModeExtensions.AllowInlineScriptsKey) ?? $"{NotSet} = false", null,
+                "The Content Security Policy blocks inline JavaScript.");
 
     private SecurityCheckResult DevelopmentCheck()
     {
+        const string key = "ASPNETCORE_ENVIRONMENT";
+
         if (!_environment.IsDevelopment())
         {
-            return new("environment", SecurityCheckStatus.Ok, "Environment", $"{_environment.EnvironmentName}.", "ASPNETCORE_ENVIRONMENT");
+            return new("environment", SecurityCheckStatus.Ok, "Environment", key,
+                _environment.EnvironmentName, null,
+                "Not running in Development.");
         }
 
         var warnings = _configuration.DevelopmentExposureWarnings(isDevelopment: true);
         return warnings.Count > 0
-            ? new("environment", SecurityCheckStatus.Warning, "Environment",
-                "Running in Development: detailed error pages, logging of personal data and no HSTS. Never run a reachable server in Development.",
-                "ASPNETCORE_ENVIRONMENT",
+            ? new("environment", SecurityCheckStatus.Warning, "Environment", key,
+                _environment.EnvironmentName, "Production",
+                "Development shows detailed error pages, logs personal data and sends no HSTS header. Never run a reachable server in Development.",
                 warnings)
-            : new("environment", SecurityCheckStatus.Info, "Environment",
-                "Running in Development (local PublicOrigin). Use Production for any reachable server.",
-                "ASPNETCORE_ENVIRONMENT");
+            : new("environment", SecurityCheckStatus.Info, "Environment", key,
+                _environment.EnvironmentName, "Production (for any reachable server)",
+                "Fine for local development (PublicOrigin is local).");
     }
 
     private SecurityCheckResult SeedingCheck()
-        => _configuration.MigrationsEnabled(_environment.IsDevelopment()) && !_environment.IsDevelopment()
-            ? new("seeding", SecurityCheckStatus.Info, "Seeding",
-                "Seeding from the configuration runs on every start. Disable it once the configuration is complete.",
-                DeploymentSafetyExtensions.MigrationsEnabledKey)
-            : new("seeding", SecurityCheckStatus.Ok, "Seeding",
-                "No seeding outside Development.", DeploymentSafetyExtensions.MigrationsEnabledKey);
+    {
+        const string key = DeploymentSafetyExtensions.MigrationsEnabledKey;
+        var enabled = _configuration.MigrationsEnabled(_environment.IsDevelopment());
+        var current = Value(key) ?? $"{NotSet} = {(enabled ? "on (Development)" : "off")}";
+
+        return enabled && !_environment.IsDevelopment()
+            ? new("seeding", SecurityCheckStatus.Info, "Seeding", key,
+                current, "false (once the configuration is complete)",
+                "Seeding from the configuration runs on every start.")
+            : new("seeding", SecurityCheckStatus.Ok, "Seeding", key,
+                current, null,
+                enabled ? "Seeding runs in Development only." : "Seeding is off.");
+    }
 
     private SecurityCheckResult ObsoleteKeysCheck()
     {
-        var present = ObsoleteKeys.Where(k => !String.IsNullOrWhiteSpace(_configuration[k])).ToList();
+        var present = ObsoleteKeys.Where(k => Value(k) is not null).ToList();
 
         return present.Count == 0
-            ? new("obsolete-keys", SecurityCheckStatus.Ok, "Obsolete settings", "None set.")
-            : new("obsolete-keys", SecurityCheckStatus.Info, "Obsolete settings",
-                "These settings have no effect and can be removed. Forwarded headers are configured with IdentityServer:ForwardedHeaders, " +
-                "HTTPS redirection with IdentityServer:UseHttpsRedirection.",
-                Details: present);
+            ? new("obsolete-keys", SecurityCheckStatus.Ok, "Obsolete settings", null,
+                "none set", null,
+                "No obsolete settings found.")
+            : new("obsolete-keys", SecurityCheckStatus.Info, "Obsolete settings", String.Join(", ", present),
+                "set", "remove",
+                "These settings have no effect. Forwarded headers are configured with IdentityServer:ForwardedHeaders, " +
+                "HTTPS redirection with IdentityServer:UseHttpsRedirection.");
     }
 
     private async Task<SecurityCheckResult> SigningCertificateCheckAsync()
     {
         const string title = "Signing certificate";
-
-        if (_configuration.DenyRegisterAccount())
-        {
-            return new("signing-certificate", SecurityCheckStatus.Ok, title, "Self-registration is disabled.");
-        }
 
         DateTime? oldest = null;
         try
@@ -325,14 +390,28 @@ public class SecurityCheckService
 
         if (oldest is null)
         {
-            return new("signing-certificate", SecurityCheckStatus.Ok, title, "No certificate-based signing key found to check.");
+            return new("signing-certificate", SecurityCheckStatus.Ok, title, null,
+                "no certificate-based key", null,
+                "No certificate-based signing key found to check.");
         }
 
-        return oldest < SecurityReleaseDate
-            ? new("signing-certificate", SecurityCheckStatus.Info, title,
-                $"The signing certificate was created on {oldest:yyyy-MM-dd}, before the {SecurityReleaseDate:yyyy-MM-dd} security release, and self-registration is enabled. " +
-                "Renewing the certificate is recommended: it invalidates all tokens issued by older versions (all sessions and tokens expire once).")
-            : new("signing-certificate", SecurityCheckStatus.Ok, title, $"Created on {oldest:yyyy-MM-dd}.");
+        var current = $"created {oldest:yyyy-MM-dd}";
+
+        if (oldest >= SecurityReleaseDate)
+        {
+            return new("signing-certificate", SecurityCheckStatus.Ok, title, null,
+                current, null,
+                "Created after the security release.");
+        }
+
+        return _configuration.DenyRegisterAccount()
+            ? new("signing-certificate", SecurityCheckStatus.Ok, title, null,
+                current, null,
+                "Created before the security release; self-registration is disabled.")
+            : new("signing-certificate", SecurityCheckStatus.Info, title, null,
+                current, $"renew (created after {SecurityReleaseDate:yyyy-MM-dd})",
+                "Created before the security release while self-registration is enabled. Renewing the certificate invalidates all tokens " +
+                "issued by older versions (all sessions and tokens expire once).");
     }
 
     private static IReadOnlyList<string> Describe(IEnumerable<SecurityObservations.Observation> observations)

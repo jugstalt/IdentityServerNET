@@ -1,50 +1,114 @@
 @page
 @using IdentityServerNET.Services.Security
 @model IdentityServer.Areas.Admin.Pages.SecurityCheck.IndexModel
-@inject IdentityServerNET.Services.ColorSchemeService ColorScheme
 @{
     ViewData["Title"] = "Security check";
+    var warnings = Model.Results.Count(r => r.Status == SecurityCheckStatus.Warning);
+    var recommendations = Model.Results.Count(r => r.Status == SecurityCheckStatus.Info);
+}
+
+<style>
+    .security-check-table { color: inherit; --bs-table-bg: transparent; --bs-table-color: inherit; }
+    .security-check-table th, .security-check-table td { color: inherit; vertical-align: top; }
+    .security-check-table th { white-space: nowrap; }
+    .security-check-table td:nth-child(2) { min-width: 11rem; }
+    .security-check-table td:nth-child(3), .security-check-table td:nth-child(4) { min-width: 8rem; max-width: 14rem; }
+    .security-check-table td:nth-child(5) { min-width: 16rem; }
+    .security-check-table code { white-space: normal; overflow-wrap: break-word; }
+    .security-check-details { padding-left: 1.1rem; margin-top: .35rem; }
+</style>
+
+@functions {
+    // Line breaks only after ':' and ',' in configuration keys/values (no Html.Raw).
+    static IEnumerable<string> BreakableParts(string value)
+    {
+        var start = 0;
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (value[i] == ':' || value[i] == ',')
+            {
+                yield return value.Substring(start, i + 1 - start);
+                start = i + 1;
+            }
+        }
+        if (start < value.Length)
+        {
+            yield return value.Substring(start);
+        }
+    }
 }
 
 <h4>Security check</h4>
 <p>
-    Settings that should be tightened. Checks marked as observed are based on requests received by this
-    instance since @Model.ObservedSince.ToString("yyyy-MM-dd HH:mm") UTC (each instance or pod has its own observations).
+    @if (warnings + recommendations == 0)
+    {
+        <span>All checks passed.</span>
+    }
+    else
+    {
+        <span>@warnings warning@(warnings == 1 ? "" : "s"), @recommendations recommendation@(recommendations == 1 ? "" : "s").</span>
+    }
+    Checks marked <em>(observed)</em> and the details below are based on requests this instance received since
+    @Model.ObservedSince.ToString("yyyy-MM-dd HH:mm") UTC; each instance or pod has its own observations.
     Details: <a href="@SecurityCheckService.DocumentationUrl" target="_blank" rel="noopener noreferrer">Upgrading to the v7 security release</a>.
 </p>
 
-<ul class="nav nav-pills flex-column action-list security-check-list">
-    @foreach (var result in Model.Results)
-    {
-        var (icon, label, css) = result.Status switch
-        {
-            SecurityCheckStatus.Warning => ("warning", "Warning", "text-danger"),
-            SecurityCheckStatus.Info => ("bulb", "Recommendation", "text-warning"),
-            _ => ("check", "OK", "text-success")
-        };
+<div class="table-responsive">
+    <table class="table table-sm align-top security-check-table">
+        <thead>
+            <tr>
+                <th scope="col">Risk</th>
+                <th scope="col">Check / setting</th>
+                <th scope="col">Current value</th>
+                <th scope="col">Recommended value</th>
+                <th scope="col">Description</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var result in Model.Results)
+            {
+                var (label, badge) = result.Status switch
+                {
+                    SecurityCheckStatus.Warning => ("Warning", "bg-danger"),
+                    SecurityCheckStatus.Info => ("Recommendation", "bg-warning text-dark"),
+                    _ => ("OK", "bg-success")
+                };
 
-        <li class="action-list-item security-check-item" data-check-id="@result.Id" data-check-status="@result.Status">
-            <div class="@ColorScheme.LeftIcon(icon)"></div>
-            <span class="action-list-text">
-                <strong>@result.Title</strong>
-                <small class="@css">@label</small>
-                <br />
-                <span>@result.Description</span>
-                @if (!string.IsNullOrEmpty(result.ConfigKey))
-                {
-                    <br />
-                    <small>Setting: <code>@result.ConfigKey</code></small>
-                }
-                @if (result.Details is { Count: > 0 })
-                {
-                    <ul class="security-check-details">
-                        @foreach (var detail in result.Details)
+                <tr class="security-check-item" data-check-id="@result.Id" data-check-status="@result.Status">
+                    <td><span class="badge @badge">@label</span></td>
+                    <td>
+                        <strong>@result.Title</strong>
+                        @if (!string.IsNullOrEmpty(result.ConfigKey))
                         {
-                            <li><code>@detail</code></li>
+                            <br />
+                            <code class="security-check-key">@foreach (var part in BreakableParts(result.ConfigKey)) {@part<wbr />}</code>
                         }
-                    </ul>
-                }
-            </span>
-        </li>
-    }
-</ul>
+                    </td>
+                    <td><code>@result.CurrentValue</code></td>
+                    <td>
+                        @if (string.IsNullOrEmpty(result.RecommendedValue))
+                        {
+                            <span>-</span>
+                        }
+                        else
+                        {
+                            <code>@result.RecommendedValue</code>
+                        }
+                    </td>
+                    <td>
+                        @result.Description
+                        @if (result.Details is { Count: > 0 })
+                        {
+                            <ul class="security-check-details mb-0">
+                                @foreach (var detail in result.Details)
+                                {
+                                    <li><code>@detail</code></li>
+                                }
+                            </ul>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
