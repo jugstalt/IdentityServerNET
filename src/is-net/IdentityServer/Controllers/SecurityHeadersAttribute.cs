@@ -53,7 +53,7 @@ public class SecurityHeadersAttribute : ActionFilterAttribute
                 context.HttpContext.Response.Headers.Append("X-Frame-Options", "SAMEORIGIN");
             }
 
-            var configuration = context.HttpContext.RequestServices.GetService<IConfiguration>();
+            var configuration = context.HttpContext.RequestServices?.GetService<IConfiguration>();
             var csp = configuration?.AllowInlineScripts() == true
                 ? ContentSecurityPolicyWithInlineScripts
                 : ContentSecurityPolicy;

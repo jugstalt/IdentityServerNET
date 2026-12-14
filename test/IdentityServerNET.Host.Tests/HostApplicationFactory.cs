@@ -32,6 +32,9 @@ public sealed class HostApplicationFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Development");
         Environment.SetEnvironmentVariable("IdentityServer__StorageRootPath", _storageRoot);
         Environment.SetEnvironmentVariable("IdentityServer__UseHttpsRedirection", "false");
+        // The security tests verify the strict behaviour; Compatible mode is tested explicitly
+        // (UseSetting("IdentityServer:Security:Mode", "Compatible")).
+        Environment.SetEnvironmentVariable("IdentityServer__Security__Mode", "Strict");
     }
 
     protected override void Dispose(bool disposing)

@@ -57,15 +57,35 @@ public class SafeImageResultTests
     }
 
     [Fact]
-    public async Task Svg_Or_Html_Is_Never_Served()
+    public async Task Html_Is_Never_Served()
     {
-        foreach (var data in new[] { Svg, Html })
-        {
-            var context = await ExecuteAsync(data);
+        var context = await ExecuteAsync(Html);
 
-            Assert.Equal(StatusCodes.Status404NotFound, context.Response.StatusCode);
-            Assert.Equal(0, context.Response.Body.Length);
-            Assert.Equal("nosniff", context.Response.Headers["X-Content-Type-Options"].ToString());
-        }
+        Assert.Equal(StatusCodes.Status404NotFound, context.Response.StatusCode);
+        Assert.Equal(0, context.Response.Body.Length);
+        Assert.Equal("nosniff", context.Response.Headers["X-Content-Type-Options"].ToString());
     }
+
+    [Fact]
+    public async Task Svg_Is_Served_Sandboxed_Without_Scripts()
+    {
+        var context = await ExecuteAsync(Svg);
+
+        Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
+        Assert.Equal("image/svg+xml", context.Response.ContentType);
+        Assert.Equal("nosniff", context.Response.Headers["X-Content-Type-Options"].ToString());
+
+        var csp = context.Response.Headers["Content-Security-Policy"].ToString();
+        Assert.Contains("default-src 'none'", csp);
+        Assert.Contains("sandbox", csp);
+        Assert.DoesNotContain("script-src", csp);
+    }
+
+    [Theory]
+    [InlineData("<?xml version=\"1.0\"?><svg xmlns=\"http://www.w3.org/2000/svg\"/>", true)]
+    [InlineData("\uFEFF<svg/>", true)]
+    [InlineData("<html><body>svg</body></html>", false)]
+    [InlineData("plain text with <svg", false)]
+    public void IsSvg_Detects_Svg_Documents(string content, bool expected)
+        => Assert.Equal(expected, IdentityServer.Net.Services.SafeImageResult.IsSvg(Encoding.UTF8.GetBytes(content)));
 }

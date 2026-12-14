@@ -25,14 +25,40 @@ public class ForwardedHeadersConfigurationTests
     #region ForwardedHeadersOptions
 
     [Fact]
-    public void Default_Trusts_Loopback_Only()
+    public void Strict_Trusts_Loopback_Only()
     {
-        var options = Apply(Config());
+        var options = Apply(Config(("IdentityServer:Security:Mode", "Strict")));
 
         Assert.Equal(ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost, options.ForwardedHeaders);
         Assert.Equal([IPAddress.IPv6Loopback], options.KnownProxies);
         Assert.Equal([System.Net.IPNetwork.Parse("127.0.0.0/8")], options.KnownIPNetworks);
         Assert.Equal(1, options.ForwardLimit);
+    }
+
+    [Fact]
+    public void Compatible_Default_Trusts_Loopback_And_Private_Networks()
+    {
+        var options = Apply(Config());
+
+        Assert.Equal([IPAddress.IPv6Loopback], options.KnownProxies);
+        foreach (var network in new[] { "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7" })
+        {
+            Assert.Contains(System.Net.IPNetwork.Parse(network), options.KnownIPNetworks);
+        }
+
+        Assert.True(options.IsTrustedProxy(IPAddress.Parse("10.244.1.7")));
+        Assert.True(options.IsTrustedProxy(IPAddress.Parse("::ffff:172.18.0.2")));
+        Assert.False(options.IsTrustedProxy(IPAddress.Parse("203.0.113.5")));
+    }
+
+    [Fact]
+    public void Compatible_With_Configured_Networks_Does_Not_Add_Private_Networks()
+    {
+        var options = Apply(Config(("IdentityServer:ForwardedHeaders:KnownNetworks", "10.1.0.0/16")));
+
+        Assert.Contains(System.Net.IPNetwork.Parse("10.1.0.0/16"), options.KnownIPNetworks);
+        Assert.DoesNotContain(System.Net.IPNetwork.Parse("10.0.0.0/8"), options.KnownIPNetworks);
+        Assert.DoesNotContain(System.Net.IPNetwork.Parse("192.168.0.0/16"), options.KnownIPNetworks);
     }
 
     [Fact]
@@ -65,6 +91,7 @@ public class ForwardedHeadersConfigurationTests
     public void Invalid_Entries_Are_Ignored()
     {
         var options = Apply(Config(
+            ("IdentityServer:Security:Mode", "Strict"),
             ("IdentityServer:ForwardedHeaders:KnownProxies", "not-an-ip"),
             ("IdentityServer:ForwardedHeaders:KnownNetworks", "10.0.0.0/99")));
 
