@@ -2,7 +2,10 @@
 // Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
 
 
+using IdentityServerNET.Extensions;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -28,6 +31,11 @@ public class SecurityHeadersAttribute : ActionFilterAttribute
     public const string ContentSecurityPolicy =
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; sandbox allow-forms allow-same-origin allow-scripts; base-uri 'self';";
 
+    // Opt-in only (IdentityServer:Security:AllowInlineScripts=true) for custom views that still contain
+    // inline JavaScript. Reported on the admin security check page.
+    public const string ContentSecurityPolicyWithInlineScripts =
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; sandbox allow-forms allow-same-origin allow-scripts; base-uri 'self';";
+
     public override void OnResultExecuting(ResultExecutingContext context)
     {
         var result = context.Result;
@@ -45,7 +53,10 @@ public class SecurityHeadersAttribute : ActionFilterAttribute
                 context.HttpContext.Response.Headers.Append("X-Frame-Options", "SAMEORIGIN");
             }
 
-            var csp = ContentSecurityPolicy;
+            var configuration = context.HttpContext.RequestServices.GetService<IConfiguration>();
+            var csp = configuration?.AllowInlineScripts() == true
+                ? ContentSecurityPolicyWithInlineScripts
+                : ContentSecurityPolicy;
             // also consider adding upgrade-insecure-requests once you have HTTPS in place for production
             //csp += "upgrade-insecure-requests;";
             // also an example if you need client images to be displayed from twitter

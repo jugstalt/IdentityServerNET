@@ -390,9 +390,13 @@ var identityServerBuilder = builder.Services.AddIdentityServer(options =>
 builder.Services.AddTransient<IReplayCache, DefaultReplayCache>();
 builder.Services.AddTransient<IAuthorizationContextService, AuthorizationContextService>();
 
-// X-Forwarded-* only from trusted proxies (loopback by default, see IdentityServer:ForwardedHeaders:*)
-// and IssuerUri from IdentityServer:IssuerUri / PublicOrigin instead of the request host (finding C2).
+// IdentityServer:Security:Mode (Compatible = default, Strict) decides the fallbacks for missing
+// settings: X-Forwarded-* from trusted proxies only (Compatible: loopback + private networks,
+// Strict: loopback), IssuerUri (Compatible: request derived unless IdentityServer:IssuerUri is set,
+// Strict: PublicOrigin) and host filtering (Compatible: report-only unless AllowedHosts is set).
+builder.Configuration.ValidateSecurityMode();
 builder.Services.AddIdentityServerForwardedHeaders();
+builder.Services.AddSingleton<IdentityServerNET.Services.Security.SecurityObservations>();
 
 builder.Services.AddSingleton<IEventSink, EventSinkProxy>();
 builder.Services.AddIdentityEventSink<LoggingIdentityEventSink>();
@@ -434,6 +438,7 @@ var app = builder.Build();
 
 // Must run first: everything after it (HSTS/HttpsRedirection, rate limiting, bot detection,
 // IdentityServer endpoints) has to see the client IP/scheme/host as forwarded by a *trusted* proxy.
+app.UseMiddleware<IdentityServer.Net.Middleware.ForwardedHeadersObserverMiddleware>();
 app.UseForwardedHeaders();
 app.UseMiddleware<IdentityServer.Net.Middleware.PublicOriginHostFilteringMiddleware>();
 
@@ -486,6 +491,7 @@ if (builder.Configuration["IdentityServer:UseHttpsRedirection"] != "false")
 app.UseRateLimiter();
 
 app.UseIdentityServerAppBasePath();
+app.UseMiddleware<IdentityServer.Net.Middleware.IssuerObserverMiddleware>();
 app.UseStaticFiles();
 app.UseRouting();
 

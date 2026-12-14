@@ -2,6 +2,7 @@
 
 using IdentityServerNET.Extensions;
 using IdentityServerNET.Extensions.DependencyInjection;
+using IdentityServerNET.Services.Security;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -27,6 +28,11 @@ namespace IdentityServer.Net.Middleware;
 /// Disabled when PublicOrigin is not set, when <c>IdentityServer:AllowedHosts</c> contains <c>*</c>,
 /// or when ASP.NET Core's own <c>AllowedHosts</c> is configured (then that filter applies instead).
 /// </para>
+/// <para>
+/// Report-only (requests are passed on and only recorded for the admin security check) in
+/// <c>IdentityServer:Security:Mode=Compatible</c> as long as <c>IdentityServer:AllowedHosts</c> is not
+/// configured, so health probes and internal callers of existing installations keep working.
+/// </para>
 /// </summary>
 public class PublicOriginHostFilteringMiddleware
 {
@@ -35,15 +41,20 @@ public class PublicOriginHostFilteringMiddleware
     private readonly RequestDelegate _next;
     private readonly ILogger<PublicOriginHostFilteringMiddleware> _logger;
     private readonly IList<StringSegment>? _allowedHosts;
+    private readonly bool _reportOnly;
+    private readonly SecurityObservations _observations;
 
     public PublicOriginHostFilteringMiddleware(
         RequestDelegate next,
         IConfiguration configuration,
+        SecurityObservations observations,
         ILogger<PublicOriginHostFilteringMiddleware> logger)
     {
         _next = next;
         _logger = logger;
+        _observations = observations;
         _allowedHosts = GetAllowedHosts(configuration);
+        _reportOnly = IsReportOnly(configuration);
 
         if (_allowedHosts is null)
         {
@@ -51,9 +62,16 @@ public class PublicOriginHostFilteringMiddleware
         }
         else
         {
-            _logger.LogInformation("PublicOrigin host filtering - allowed hosts: {AllowedHosts}", String.Join(", ", _allowedHosts));
+            _logger.LogInformation("PublicOrigin host filtering{ReportOnly} - allowed hosts: {AllowedHosts}",
+                _reportOnly ? " (report-only)" : "", String.Join(", ", _allowedHosts));
         }
     }
+
+    /// <summary>
+    /// Compatible mode without explicitly configured <c>IdentityServer:AllowedHosts</c>.
+    /// </summary>
+    static public bool IsReportOnly(IConfiguration configuration)
+        => !configuration.IsStrictSecurityMode() && !configuration.HasExplicitAllowedHosts();
 
     public Task Invoke(HttpContext context)
     {
@@ -68,7 +86,14 @@ public class PublicOriginHostFilteringMiddleware
             return _next(context);
         }
 
-        _logger.LogWarning("Rejected request with host '{Host}' (not allowed by PublicOrigin host filtering).", host.Value);
+        _observations.ForeignHost(host.Value ?? "(none)", blocked: !_reportOnly);
+
+        if (_reportOnly)
+        {
+            return _next(context);
+        }
+
+        _logger.LogDebug("Rejected request with host '{Host}' (not allowed by PublicOrigin host filtering).", host.Value);
 
         context.Response.StatusCode = StatusCodes.Status400BadRequest;
         return Task.CompletedTask;

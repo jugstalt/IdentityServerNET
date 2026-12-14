@@ -19,8 +19,10 @@ namespace IdentityServerNET.Extensions.DependencyInjection;
 /// Reverse-proxy related configuration (security finding C2).
 ///
 /// <c>X-Forwarded-For/-Proto/-Host</c> are only honoured when the request comes from a trusted
-/// proxy. By default that is loopback only (ASP.NET Core default). Further proxies are configured
-/// with
+/// proxy. Loopback is always trusted. When neither <c>KnownProxies</c> nor <c>KnownNetworks</c> is
+/// configured, <c>IdentityServer:Security:Mode=Compatible</c> (default) additionally trusts the private
+/// networks (<see cref="PrivateNetworks"/>) so existing installations behind a reverse proxy keep
+/// working; <c>Strict</c> trusts loopback only. Further proxies are configured with
 /// <list type="bullet">
 ///   <item><c>IdentityServer:ForwardedHeaders:KnownProxies</c> - IP addresses</item>
 ///   <item><c>IdentityServer:ForwardedHeaders:KnownNetworks</c> - CIDR networks (e.g. 10.0.0.0/8)</item>
@@ -36,17 +38,28 @@ static public class ForwardedHeadersExtensions
     public const string SectionKey = "IdentityServer:ForwardedHeaders";
     public const string LoggerCategory = "IdentityServerNET.ForwardedHeaders";
 
+    /// <summary>
+    /// Networks trusted by default in Compatible mode: RFC 1918 (IPv4) and unique local IPv6
+    /// addresses - Docker, Kubernetes and typical reverse proxies. Clients from the internet cannot
+    /// spoof forwarded headers; hosts inside these networks can.
+    /// </summary>
+    public static readonly string[] PrivateNetworks = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"];
+
     static public IServiceCollection AddIdentityServerForwardedHeaders(this IServiceCollection services)
     {
         services.AddOptions<ForwardedHeadersOptions>()
             .Configure<IConfiguration, ILoggerFactory>((options, configuration, loggerFactory)
                 => options.ApplyIdentityServerConfiguration(configuration, loggerFactory.CreateLogger(LoggerCategory)));
 
-        // Issuer must not be derived from the (attacker controllable) request host.
+        // Strict: the issuer must not be derived from the (caller controllable) request host.
+        // Compatible: only an explicit IdentityServer:IssuerUri is applied, otherwise the issuer is
+        // derived from the request as in earlier versions (reported on the security check page).
         services.AddOptions<IdentityServerOptions>()
             .Configure<IConfiguration>((options, configuration) =>
             {
-                var issuerUri = configuration.IdentityServerIssuerUri();
+                var issuerUri = configuration.IsStrictSecurityMode()
+                    ? configuration.IdentityServerIssuerUri()
+                    : configuration.ExplicitIssuerUri();
                 if (issuerUri is not null)
                 {
                     options.IssuerUri = issuerUri;
@@ -89,11 +102,13 @@ static public class ForwardedHeadersExtensions
         }
 
         // Loopback (127.0.0.0/8, ::1) stays trusted: ASP.NET Core's defaults are kept.
+        var configured = false;
         foreach (var entry in ReadList(section.GetSection("KnownProxies")))
         {
             if (IPAddress.TryParse(entry, out var address))
             {
                 options.KnownProxies.Add(address);
+                configured = true;
             }
             else
             {
@@ -106,6 +121,7 @@ static public class ForwardedHeadersExtensions
             if (System.Net.IPNetwork.TryParse(entry, out var network))
             {
                 options.KnownIPNetworks.Add(network);
+                configured = true;
             }
             else
             {
@@ -113,7 +129,61 @@ static public class ForwardedHeadersExtensions
             }
         }
 
+        if (!configured && !configuration.IsStrictSecurityMode())
+        {
+            foreach (var network in PrivateNetworks)
+            {
+                options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+            }
+        }
+
         return options;
+    }
+
+    /// <summary>
+    /// True when <c>KnownProxies</c> or <c>KnownNetworks</c> has at least one entry.
+    /// </summary>
+    static public bool HasExplicitTrustedProxies(this IConfiguration configuration)
+    {
+        var section = configuration.GetSection(SectionKey);
+        return ReadList(section.GetSection("KnownProxies")).Any() || ReadList(section.GetSection("KnownNetworks")).Any();
+    }
+
+    static public bool TrustAllProxies(this IConfiguration configuration)
+        => "true".Equals(configuration.GetSection(SectionKey)["TrustAllProxies"], StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether forwarded headers from <paramref name="remoteAddress"/> are applied with these options
+    /// (same rules as ASP.NET Core's ForwardedHeadersMiddleware: no known proxies/networks = all trusted).
+    /// </summary>
+    static public bool IsTrustedProxy(this ForwardedHeadersOptions options, IPAddress? remoteAddress)
+    {
+        if (options.KnownProxies.Count == 0 && options.KnownIPNetworks.Count == 0)
+        {
+            return true;
+        }
+
+        if (remoteAddress is null)
+        {
+            return false;
+        }
+
+        if (remoteAddress.IsIPv4MappedToIPv6)
+        {
+            remoteAddress = remoteAddress.MapToIPv4();
+        }
+
+        return options.KnownProxies.Contains(remoteAddress) ||
+               options.KnownIPNetworks.Any(n => n.Contains(remoteAddress));
+    }
+
+    /// <summary>
+    /// <c>IdentityServer:IssuerUri</c> if set, otherwise null.
+    /// </summary>
+    static public string? ExplicitIssuerUri(this IConfiguration configuration)
+    {
+        var explicitIssuer = configuration["IdentityServer:IssuerUri"];
+        return String.IsNullOrWhiteSpace(explicitIssuer) ? null : explicitIssuer.Trim();
     }
 
     /// <summary>
