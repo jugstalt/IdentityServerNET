@@ -221,6 +221,8 @@ ClientBin/
 *.dbproj.schemaview
 *.jfm
 *.pfx
+# public IdentityServer4 test certificate (CN=identityserver_testing), needed by the IS4 test projects
+!src/libs-is4/IdentityServer4/test/**/identityserver_testing.pfx
 *.publishsettings
 orleans.codegen.cs
 
