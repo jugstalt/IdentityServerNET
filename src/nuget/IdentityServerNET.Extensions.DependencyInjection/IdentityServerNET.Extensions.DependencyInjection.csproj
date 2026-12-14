@@ -2,17 +2,10 @@
 
   <PropertyGroup>
       <TargetFramework>net11.0</TargetFramework>
+      <IsPackable>true</IsPackable>
+      <Description>ASP.NET Core dependency injection extensions to authenticate with IdentityServer.NET (OpenID Connect, JWT).</Description>
       <ImplicitUsings>enable</ImplicitUsings>
       <Nullable>enable</Nullable>
-	  <Version>7.26.5001</Version>
-	  <Copyright>2026, Jürgen Gstaltmaier</Copyright>
-	  <PackageProjectUrl>https://github.com/jugstalt/identityservernet</PackageProjectUrl>
-	  <RepositoryUrl>https://github.com/jugstalt/identityservernet</RepositoryUrl>
-	  <Authors>Jürgen Gstaltmaier</Authors>
-	  <Company />
-	  <Product />
-	  <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-	  <PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
   </PropertyGroup>
 
   <ItemGroup>

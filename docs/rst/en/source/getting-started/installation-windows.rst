@@ -12,7 +12,7 @@ Installation on Windows
         Microsoft.AspNetCore.App 8.0.x [/usr/lib/dotnet/shared/Microsoft.AspNetCore.App]
         Microsoft.NETCore.App 8.0.x [/usr/lib/dotnet/shared/Microsoft.NETCore.App]
 
-For Windows, ZIP files named ``identityservernet-win-x64-{version}.zip`` are available under `Releases <https://github.com/jugstalt/IdentityServerNET/releases>`_.
+For Windows, ZIP files named ``identityserver_net_{version}_win-x64.zip`` are available under `Releases <https://github.com/jugstalt/IdentityServerNET/releases>`_.
 
 The ZIP file contains a folder named after the version number:
 

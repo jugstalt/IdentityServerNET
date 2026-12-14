@@ -7,7 +7,7 @@
   <img alt="License" src="https://img.shields.io/badge/License-Apache%202.0-blue?style=flat-square" />
   <img alt="Version" src="https://img.shields.io/badge/Version-7.26-green?style=flat-square" />
   <img alt="Platform" src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-lightgrey?style=flat-square" />
-  <img alt=".NET" src="https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square&logo=dotnet" />
+  <img alt=".NET" src="https://img.shields.io/badge/.NET-11.0-512BD4?style=flat-square&logo=dotnet" />
   <a href="https://github.com/jugstalt/IdentityServerNET/pkgs/container/identityserver-net">
     <img alt="Docker" src="https://img.shields.io/badge/Docker-ghcr.io%2Fjugstalt-2496ED?style=flat-square&logo=docker" />
   </a>
@@ -73,32 +73,24 @@ dotnet run
 
 ### Run in Docker
 
-Pre-built images are available on Docker Hub:
+Pre-built images are available on the GitHub Container Registry (tags `<version>`, `<major.minor>`, `latest`):
 
 | Image | Purpose |
 |---|---|
 | [`ghcr.io/jugstalt/identityserver-net:latest`](https://github.com/jugstalt/IdentityServerNET/pkgs/container/identityserver-net) | Production base image |
-| [`ghcr.io/jugstalt/identityserver-net-dev:latest`](https://github.com/jugstalt/IdentityServerNET/pkgs/container/identityserver-net-dev) | Development image (HTTPS, hot-reload config) |
+| [`ghcr.io/jugstalt/identityserver-net-dev:latest`](https://github.com/jugstalt/IdentityServerNET/pkgs/container/identityserver-net-dev) | Development image (HTTPS on 8443 with a self-signed certificate, renewed with every release) |
 
 ```bash
 # Production
 docker pull ghcr.io/jugstalt/identityserver-net:latest
 docker run -p 8080:8080 ghcr.io/jugstalt/identityserver-net:latest
 
-# Development (requires a local HTTPS certificate)
+# Development (HTTPS with a self-signed certificate built into the image)
 docker pull ghcr.io/jugstalt/identityserver-net-dev:latest
 docker run -p 8080:8080 -p 8443:8443 ghcr.io/jugstalt/identityserver-net-dev:latest
 ```
 
-A development HTTPS certificate is required for the dev image. Export it once:
-
-```powershell
-dotnet dev-certs https --clean
-dotnet dev-certs https --trust
-dotnet dev-certs https -ep ./is-net-dev-https.pfx -p is-net-dev
-```
-
-To build your own images from source, see [`publish/linux-x64/identityserver/`](publish/linux-x64/identityserver/).
+A minimal Docker Compose setup is in [`deploy/docker/`](deploy/docker/) (`docker-compose.yml` + `.env.example`).
 
 ---
 
@@ -115,6 +107,23 @@ The application is configured through `appsettings.json`. Key sections:
 | `BotDetection` | CAPTCHA renderer selection |
 
 Custom configuration can be injected via a server extension project (`IdentityServerNET.ServerExtension.Default`).
+
+---
+
+## Build and Release
+
+The build uses [NUKE](https://nuke.build) (`build/Build.cs`); versions come from git tags `v<version>` ([MinVer](https://github.com/adamralph/minver)). Everything is written to `artifacts/`.
+
+```powershell
+.\build.cmd                 # build and test (default target Test)
+.\build.cmd PrintVersion    # version computed from the git tags
+.\build.cmd Pack            # NuGet packages      -> artifacts/packages
+.\build.cmd Zip             # ZIP downloads       -> artifacts/zip (win-x64, linux-x64)
+.\build.cmd DockerBuild     # container images    (--container-cli wslc|podman without Docker Desktop)
+.\build.cmd Docs            # documentation       -> artifacts/docs/site (needs Python)
+```
+
+A release is created by pushing a tag, e.g. `git tag v7.26.5002 && git push origin v7.26.5002`: the workflow `release.yml` tests, publishes the NuGet packages and container images and creates the GitHub release with the ZIP downloads. The release notes are taken from the matching section of [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

@@ -26,10 +26,17 @@
       "enum": [
         "Clean",
         "Compile",
-        "Deploy",
-        "DeployCleanIt",
+        "DockerBuild",
+        "DockerPush",
+        "Docs",
+        "DocsPublish",
+        "NuGetPush",
+        "Pack",
+        "PrintVersion",
+        "ReleaseNotes",
         "Restore",
-        "Test"
+        "Test",
+        "Zip"
       ]
     },
     "Verbosity": {
@@ -107,13 +114,33 @@
           "type": "string",
           "description": "Configuration to build - Default is 'Release'"
         },
-        "Platform": {
+        "ContainerCli": {
           "type": "string",
-          "description": "Platform to build - win-x64/linux-x64"
+          "description": "Container CLI with docker compatible build/push commands (e.g. 'wslc', 'podman') - Default is 'docker'"
         },
-        "Version": {
+        "ContainerRegistry": {
           "type": "string",
-          "description": "Versions‑/Build‑Label"
+          "description": "Container registry including owner - Default is 'ghcr.io/jugstalt'"
+        },
+        "DocsRepository": {
+          "type": "string",
+          "description": "Checkout of docs-gviewonline for DocsPublish - Default is the folder docs-gviewonline next to this repository"
+        },
+        "NuGetApiKey": {
+          "type": "string",
+          "description": "NuGet API key (in CI a short-lived key from NuGet trusted publishing)",
+          "default": "Secrets must be entered via 'nuke :secrets [profile]'"
+        },
+        "NuGetSource": {
+          "type": "string",
+          "description": "NuGet feed to push packages to - Default is nuget.org"
+        },
+        "Runtimes": {
+          "type": "array",
+          "description": "Runtime identifiers for the ZIP downloads - Default is win-x64 and linux-x64",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },

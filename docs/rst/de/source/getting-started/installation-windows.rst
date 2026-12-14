@@ -13,7 +13,7 @@ Installation unter Windows
         Microsoft.NETCore.App 8.0.x [/usr/lib/dotnet/shared/Microsoft.NETCore.App]
 
 Für Windows stehen unter `Releases <https://github.com/jugstalt/IdentityServerNET/releases>`_ 
-ZIP-Dateien mit dem Namen ``identityservernet-win-x64-{version}.zip`` zur Verfügung.
+ZIP-Dateien mit dem Namen ``identityserver_net_{version}_win-x64.zip`` zur Verfügung.
 
 Das ZIP-File enthält einen Ordner, der der Versionsnummer entspricht:
 

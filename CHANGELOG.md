@@ -6,8 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow the scheme `<major>.<yy>.<build>` (e.g. `7.26.5001`).
 User-facing highlights and upgrade instructions for each release are in
 [RELEASENOTES.md](RELEASENOTES.md).
+A release is created by pushing a tag `v<version>` (e.g. `v7.26.5002`); the section `## [<version>]`
+becomes its release notes.
 
-## [Unreleased] - v7 security release
+## [7.26.5002] - unreleased
 
 Security hardening based on an internal audit of the v7 line. **All installations should update.**
 **Contains breaking changes** - read the
@@ -65,6 +67,12 @@ recommendations after the update (including renewing the signing certificate).
 - `dist` templates (Docker Compose, Kubernetes, Aspire) run as `Production` and enable seeding explicitly.
 - Admin links that change state are sent as `POST` (`data-post-link`); inline scripts moved to
   `wwwroot/js`, validation scripts served locally.
+- Build and release with NUKE (`./build.cmd`), versions from git tags `v*` (MinVer); NuGet packages,
+  ZIP downloads and container images are published by a GitHub workflow.
+- Container images moved to `ghcr.io/jugstalt/identityserver-net` and `ghcr.io/jugstalt/identityserver-net-dev`
+  (chiseled base image); `identityserver-net-base` is no longer published, derive from `identityserver-net`.
+- Docker Compose template moved to `deploy/docker` (`docker-compose.yml` + `.env.example`).
+- ZIP downloads are named `identityserver_net_<version>_<runtime>.zip`.
 
 ### Removed
 

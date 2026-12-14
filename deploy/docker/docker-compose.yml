@@ -1,0 +1,38 @@
+# IdentityServer.NET (http://localhost:8080), minimal setup.
+#
+#   1. copy .env.example to .env (next to this file) and set the signing certificate password, see the comments there
+#   2. docker compose -f deploy/docker/docker-compose.yml up -d
+#   3. read the one-time admin password from the log (admin@is.net, must be changed at first login):
+#        docker compose -f deploy/docker/docker-compose.yml logs identityserver | grep -A1 "created"
+#
+# IDENTITYSERVER_TAG selects the image version (default: latest).
+# Local images: build them first with ".\build.cmd DockerBuild" (local builds are also tagged latest).
+# Images built with "--container-cli wslc" are not visible to docker compose (separate image store).
+#
+# Further settings (database, mail, login options, external providers, seeding of clients and
+# resources): see .env.example; every variable in .env is passed to the container (env_file).
+
+services:
+  identityserver:
+    image: ghcr.io/jugstalt/identityserver-net:${IDENTITYSERVER_TAG:-latest}
+    container_name: identityserver-net
+    ports:
+      - "${IDENTITYSERVER_PORT:-8080}:8080"
+    env_file:
+      - .env
+    environment:
+      # required values without default: ${VAR:?message} makes compose fail with a clear message
+      IDENTITYSERVER__SIGNINGCREDENTIAL__CERTPASSWORD: ${IDENTITYSERVER__SIGNINGCREDENTIAL__CERTPASSWORD:?set IDENTITYSERVER__SIGNINGCREDENTIAL__CERTPASSWORD in .env}
+      IDENTITYSERVER__PUBLICORIGIN: ${IDENTITYSERVER__PUBLICORIGIN:-http://localhost:8080}
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      IDENTITYSERVER__MIGRATIONS__ENABLED: ${IDENTITYSERVER__MIGRATIONS__ENABLED:-true}
+    volumes:
+      # Mounted at /home/app so the volume inherits the image's ownership (app user); mounting one level
+      # deeper (/home/app/identityserver-net) would create the directory as root (permission error on
+      # first start). The app writes its data (storage, signing certificate, LiteDB) to
+      # /home/app/identityserver-net inside this volume.
+      - identityserver-data:/home/app
+    restart: unless-stopped
+
+volumes:
+  identityserver-data:

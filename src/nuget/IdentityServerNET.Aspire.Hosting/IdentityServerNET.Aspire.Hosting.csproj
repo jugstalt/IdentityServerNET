@@ -2,17 +2,10 @@
 
   <PropertyGroup>
       <TargetFramework>net11.0</TargetFramework>
+      <IsPackable>true</IsPackable>
+      <Description>.NET Aspire hosting integration for IdentityServer.NET (container resource, MailPit/MailDev helpers).</Description>
       <Nullable>enable</Nullable>
 	  <LangVersion>12</LangVersion>
-	  <Version>7.26.5001</Version>
-	  <Copyright>2026, Jürgen Gstaltmaier</Copyright>
-	  <PackageProjectUrl>https://github.com/jugstalt/identityservernet</PackageProjectUrl>
-	  <RepositoryUrl>https://github.com/jugstalt/identityserverenet</RepositoryUrl>
-	  <Authors>Jürgen Gstaltmaier</Authors>
-	  <Company />
-	  <Product />
-	  <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-	  <PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
   </PropertyGroup>
 
   <ItemGroup>

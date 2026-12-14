@@ -4,15 +4,6 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <Nullable>enable</Nullable>
 		<LangVersion>12</LangVersion>
-		<Version>7.26.5001</Version>
-		<Copyright>2026, Jürgen Gstaltmaier</Copyright>
-		<PackageProjectUrl>https://github.com/jugstalt/identityservernet</PackageProjectUrl>
-		<RepositoryUrl>https://github.com/jugstalt/identityservernet</RepositoryUrl>
-		<Authors>Jürgen Gstaltmaier</Authors>
-		<Company />
-		<Product />
-		<PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-		<PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
   </PropertyGroup>
 
   <ItemGroup>

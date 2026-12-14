@@ -2,7 +2,7 @@ Installation with Kubernetes
 ============================
 
 The Kubernetes manifests are located in the repository under
-`dist/kubernetes/ <https://github.com/jugstalt/identityserver.net/tree/master/dist/kubernetes>`_.
+`dist/kubernetes/ <https://github.com/jugstalt/IdentityServerNET/tree/main/dist/kubernetes>`_.
 
 .. warning::
 
@@ -378,11 +378,11 @@ Look for a block similar to:
 .. code::
 
     ################# Setup ##################
-    User admin@identityserver.net created
+    User admin@is.net created
     Password: <random 16-character password>
     #########################################
 
-The default admin e-mail is ``admin@identityserver.net``.
+The default admin e-mail is ``admin@is.net``.
 If ``IDENTITYSERVER__MIGRATIONS__ADMINPASSWORD`` was not set (recommended), a random
 16-character password is generated and printed in the logs. It is a one-time password: after the first login you are
 redirected to a page where it must be changed before anything else works.
@@ -406,7 +406,7 @@ To pin a specific version, edit ``image:`` in ``deployment.yaml``:
 
 .. code:: yaml
 
-    image: gstalt/identityserver-net:5.25.0000
+    image: ghcr.io/jugstalt/identityserver-net:7.26.5002
 
 Changing configuration
 -----------------------

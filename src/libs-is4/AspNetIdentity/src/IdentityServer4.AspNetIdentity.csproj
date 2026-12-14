@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <PackageId>IdentityServer4.AspNetIdentity</PackageId>
+    <!-- vendored IdentityServer4 fork keeps its own version (not set by MinVer) -->
+    <MinVerSkip>true</MinVerSkip>
     <TargetFramework>net11.0</TargetFramework>
     
     <Description>ASP.NET Core Identity Integration for IdentityServer4</Description>

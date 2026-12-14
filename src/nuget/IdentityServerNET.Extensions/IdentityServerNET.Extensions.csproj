@@ -2,16 +2,9 @@
 
   <PropertyGroup>
       <TargetFramework>netstandard2.0</TargetFramework>
+      <IsPackable>true</IsPackable>
+      <Description>Extensions and helpers for applications that use IdentityServer.NET.</Description>
 	  <LangVersion>12</LangVersion>
-	  <Version>7.26.5001</Version>
-	  <Copyright>2026, Jürgen Gstaltmaier</Copyright>
-	  <PackageProjectUrl>https://github.com/jugstalt/identityservernet</PackageProjectUrl>
-	  <RepositoryUrl>https://github.com/jugstalt/identityservernet</RepositoryUrl>
-	  <Authors>Jürgen Gstaltmaier</Authors>
-	  <Company />
-	  <Product />
-	  <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-	  <PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
   </PropertyGroup>
 
   <ItemGroup>

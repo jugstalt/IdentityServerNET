@@ -13,11 +13,11 @@ Installation unter Linux
         Microsoft.NETCore.App 8.0.x [/usr/lib/dotnet/shared/Microsoft.NETCore.App]
 
 Für Linux stehen unter `Releases <https://github.com/jugstalt/IdentityServerNET/releases>`_
-ZIP-Dateien mit dem Namen ``identityserver.net-linux-x64-{version}.zip`` zur Verfügung.
+ZIP-Dateien mit dem Namen ``identityserver_net_{version}_linux-x64.zip`` zur Verfügung.
 
 Das ZIP-File enthält einen Ordner, der der Versionsnummer entspricht. Dieses 
 Verzeichnis kann beispielsweise nach ``~/apps/identityserver-net`` kopiert werden.
-Danach wechselt man in das Verzeichnis ``~/apps/identityserver-net/{version}/app``
+Danach wechselt man in das Verzeichnis ``~/apps/identityserver-net/{version}/identityserver-net``
 und führt folgendes Kommando aus:
 
 .. code:: bash

@@ -348,4 +348,11 @@ _config/identityserver.legacy.json
 _config/
 *.jwk
 
-build/
+# NUKE / deploy-setup
+artifacts/
+.nuke/temp/
+.venv-docs/
+deploy/docker/.env
+docs-dev/deployment-setup.md
+# local Sphinx output (make html)
+docs/rst/*/build/

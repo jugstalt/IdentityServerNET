@@ -1,0 +1,51 @@
+<Project>
+
+  <!-- Versions come from git tags v<version> (MinVer), e.g. v7.26.5002.
+       Before the first tag of a major.minor, MinVerMinimumMajorMinor gives <major.minor>.0-alpha.0.<height>. -->
+  <PropertyGroup>
+    <MinVerTagPrefix>v</MinVerTagPrefix>
+    <MinVerMinimumMajorMinor>7.26</MinVerMinimumMajorMinor>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- libraries opt in with <IsPackable>true</IsPackable> and a <Description> in their csproj -->
+    <IsPackable>false</IsPackable>
+    <Authors>Jürgen Gstaltmaier</Authors>
+    <Copyright>Jürgen Gstaltmaier</Copyright>
+    <Company />
+    <Product>IdentityServer.NET</Product>
+    <PackageProjectUrl>https://github.com/jugstalt/IdentityServerNET</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/jugstalt/IdentityServerNET</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>identityserver;openid-connect;oauth2;oidc;identity</PackageTags>
+
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <!-- release notes of the current version, written by the NUKE target ReleaseNotes from CHANGELOG.md -->
+  <PropertyGroup Condition="Exists('$(MSBuildThisFileDirectory)artifacts/release-notes.md')">
+    <PackageReleaseNotes>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)artifacts/release-notes.md'))</PackageReleaseNotes>
+  </PropertyGroup>
+  <PropertyGroup Condition="!Exists('$(MSBuildThisFileDirectory)artifacts/release-notes.md')">
+    <PackageReleaseNotes>https://github.com/jugstalt/IdentityServerNET/blob/main/CHANGELOG.md</PackageReleaseNotes>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MinVer" Version="8.0.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(IsPackable)' == 'true'">
+    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+</Project>

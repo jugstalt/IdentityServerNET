@@ -15,7 +15,8 @@
     }
     static string ShortVersion(System.Version? v) => v is null ? "" : $"{v.Major}.{v.Minor}.{v.Build}";
     var footerVersionIs4 = ShortVersion(typeof(IdentityServer4.Hosting.IdentityServerMiddleware).Assembly.GetName().Version);
-    var footerVersionIsNet = ShortVersion(typeof(IdentityServerNET.Models.ApplicationUser).Assembly.GetName().Version);
+    static string ProductVersion(System.Reflection.Assembly a) => (System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(a)?.InformationalVersion ?? "").Split('+')[0];
+    var footerVersionIsNet = ProductVersion(typeof(IdentityServerNET.Models.ApplicationUser).Assembly);
 }
 <!DOCTYPE html>
 <html>

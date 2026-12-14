@@ -5,7 +5,7 @@ Highlights and upgrade instructions per release. The complete list of changes is
 
 ---
 
-## Unreleased - v7 security release
+## 7.26.5002 - v7 security release
 
 > **Important:** This release contains breaking changes. If your server runs behind a reverse proxy,
 > ingress controller or load balancer, **you must adjust the configuration** before updating.

@@ -25,7 +25,7 @@ spec:
         runAsNonRoot: true
       containers:
         - name: identityserver
-          image: gstalt/identityserver-net:latest
+          image: ghcr.io/jugstalt/identityserver-net:latest
           imagePullPolicy: Always
           ports:
             - containerPort: 8080

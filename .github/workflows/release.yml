@@ -1,0 +1,77 @@
+name: Release
+
+# Pushing a tag v<version> (e.g. v1.2.0, v1.3.0-preview.1) builds and publishes that version.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write  # create the GitHub release
+  packages: write  # push images to ghcr.io
+  id-token: write  # NuGet trusted publishing (OIDC)
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    # the NuGet trusted publishing policy is bound to this environment
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # MinVer needs the tags
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+
+      # IdentityServerNET.Host.Tests need Windows and are skipped on this runner
+      - name: Build, test and package
+        run: ./build.sh Test ReleaseNotes Pack Zip DockerBuild
+
+      - name: NuGet login (trusted publishing)
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Log in to ghcr.io
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # --skip: every target already run above (images and packages are pushed as built)
+      - name: Publish
+        run: ./build.sh NuGetPush DockerPush --skip Restore Compile Test ReleaseNotes Pack DockerBuild --nuget-api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          shopt -s nullglob
+          files=(artifacts/zip/*.zip artifacts/packages/*.nupkg)
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # the release exists already (e.g. created by hand in the GitHub UI, which also creates the tag
+            # and so starts this workflow): add the files, keep notes written by hand
+            gh release upload "$TAG" "${files[@]}" --clobber
+            if [[ -f artifacts/release-notes.md && -z "$(gh release view "$TAG" --json body --jq .body)" ]]; then
+              gh release edit "$TAG" --notes-file artifacts/release-notes.md
+            fi
+            exit 0
+          fi
+
+          args=()
+          if [[ "$TAG" == *-* ]]; then args+=(--prerelease); fi
+          if [[ -f artifacts/release-notes.md ]]; then
+            args+=(--notes-file artifacts/release-notes.md)
+          else
+            args+=(--generate-notes)
+          fi
+          gh release create "$TAG" "${files[@]}" --title "$TAG" "${args[@]}"

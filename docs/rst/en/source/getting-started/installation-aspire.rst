@@ -57,7 +57,7 @@ Quick start
     builder.Build().Run();
 
 ``AddIdentityServerNET(containerName)`` starts a container from the
-``gstalt/identityserver-net-dev`` image (https://hub.docker.com/r/gstalt/identityserver-net-dev).
+``ghcr.io/jugstalt/identityserver-net-dev`` image (https://github.com/jugstalt/IdentityServerNET/pkgs/container/identityserver-net-dev).
 This image is built with a **self-signed development certificate** so that HTTPS works
 out of the box — a requirement for many OAuth/OIDC flows.
 

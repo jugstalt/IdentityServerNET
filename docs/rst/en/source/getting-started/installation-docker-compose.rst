@@ -6,7 +6,8 @@ All settings are managed in a single ``.env`` file and can be copied directly in
 projects.
 
 The required files are located in the repository under
-`dist/docker-compose/ <https://github.com/jugstalt/identityserver.net/tree/master/dist/docker-compose>`_.
+`deploy/docker/ <https://github.com/jugstalt/IdentityServerNET/tree/main/deploy/docker>`_
+(``docker-compose.yml`` and the template ``.env.example``).
 
 .. important::
 
@@ -18,8 +19,11 @@ Quick start
 
 .. code:: bash
 
-    git clone https://github.com/jugstalt/identityserver.net.git
-    cd identityserver.net/dist/docker-compose
+    git clone https://github.com/jugstalt/IdentityServerNET.git
+    cd IdentityServerNET/deploy/docker
+    cp .env.example .env
+    # set IDENTITYSERVER__SIGNINGCREDENTIAL__CERTPASSWORD in .env (required), e.g. with
+    #   openssl rand -base64 32
     docker compose up -d
 
 The application will then be available at http://localhost:8080.
@@ -40,7 +44,7 @@ The application will then be available at http://localhost:8080.
       password generated and printed once to the log. This one-time password must be
       changed at the first login. ``CHANGE-ME`` is ignored (treated as not set).
 
-On the first start the admin user ``admin@identityserver.net`` is created; its password
+On the first start the admin user ``admin@is.net`` is created; its password
 is printed once to the container log:
 
 .. code:: bash
@@ -57,16 +61,20 @@ Files
 
     services:
       identityserver:
-        image: gstalt/identityserver-net:latest
-        restart: unless-stopped
+        image: ghcr.io/jugstalt/identityserver-net:${IDENTITYSERVER_TAG:-latest}
+        container_name: identityserver-net
         ports:
-          - "${HOST_PORT:-8080}:8080"
+          - "${IDENTITYSERVER_PORT:-8080}:8080"
         env_file:
           - .env
         environment:
-          ASPNETCORE_URLS: "http://*:8080"
+          IDENTITYSERVER__SIGNINGCREDENTIAL__CERTPASSWORD: ${IDENTITYSERVER__SIGNINGCREDENTIAL__CERTPASSWORD:?set IDENTITYSERVER__SIGNINGCREDENTIAL__CERTPASSWORD in .env}
+          IDENTITYSERVER__PUBLICORIGIN: ${IDENTITYSERVER__PUBLICORIGIN:-http://localhost:8080}
+          ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+          IDENTITYSERVER__MIGRATIONS__ENABLED: ${IDENTITYSERVER__MIGRATIONS__ENABLED:-true}
         volumes:
           - identityserver-data:/home/app
+        restart: unless-stopped
 
     volumes:
       identityserver-data:
@@ -89,7 +97,7 @@ Essential settings
 
    * - Variable
      - Description
-   * - ``HOST_PORT``
+   * - ``IDENTITYSERVER_PORT``
      - External port on the host (default: ``8080``)
    * - ``IDENTITYSERVER__PUBLICORIGIN``
      - Public URL of the server, e.g. ``https://auth.example.com``.
@@ -97,7 +105,7 @@ Essential settings
    * - ``IDENTITYSERVER__APPLICATIONTITLE``
      - Title shown in the browser tab and on the login page
    * - ``IDENTITYSERVER__SIGNINGCREDENTIAL__CERTPASSWORD``
-     - Password for the auto-generated signing certificate. Change this!
+     - **Required.** Password for the auto-generated signing certificate; a long random value (``openssl rand -base64 32``). Keep it: changing it later makes the stored certificate unreadable.
 
 Database / Storage
 ------------------

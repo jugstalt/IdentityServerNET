@@ -52,5 +52,5 @@
     <Project Path="test/IdentityServerNET.Models.Tests/IdentityServerNET.Models.Tests.csproj" />
     <Project Path="test/IdentityServerNET.Tests/IdentityServerNET.Tests.csproj" />
   </Folder>
-  <Project Path="nuke-build/_build.csproj" />
+  <Project Path="build/_build.csproj" />
 </Solution>
