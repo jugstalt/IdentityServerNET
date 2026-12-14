@@ -153,6 +153,32 @@ static public class ApplicationUserExtensions
         return user.Roles.Contains(KnownRoles.RealmAdministrator);
     }
 
+    /// <summary>
+    /// System administrator: holds at least one <em>global</em> administrator role (realm admins only
+    /// hold <c>role@realm</c>). Sees server-wide information such as the security check.
+    /// </summary>
+    static public bool IsSystemAdministrator(this ApplicationUser user)
+    {
+        if (!String.IsNullOrWhiteSpace(AdminUserName) && AdminUserName.Equals(user?.UserName))
+        {
+            return true;
+        }
+
+        if (user?.Roles == null)
+        {
+            return false;
+        }
+
+        return user.Roles.Any(r =>
+            r == KnownRoles.UserAdministrator ||
+            r == KnownRoles.RoleAdministrator ||
+            r == KnownRoles.ResourceAdministrator ||
+            r == KnownRoles.ClientAdministrator ||
+            r == KnownRoles.SecretsVaultAdministrator ||
+            r == KnownRoles.SigningAdministrator ||
+            r == KnownRoles.RealmAdministrator);
+    }
+
     static public bool HasAdministratorRole(this ApplicationUser user)
     {
         if (!String.IsNullOrWhiteSpace(AdminUserName) && AdminUserName.Equals(user?.UserName))

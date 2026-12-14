@@ -397,6 +397,7 @@ builder.Services.AddTransient<IAuthorizationContextService, AuthorizationContext
 builder.Configuration.ValidateSecurityMode();
 builder.Services.AddIdentityServerForwardedHeaders();
 builder.Services.AddSingleton<IdentityServerNET.Services.Security.SecurityObservations>();
+builder.Services.AddTransient<IdentityServerNET.Services.Security.SecurityCheckService>();
 
 builder.Services.AddSingleton<IEventSink, EventSinkProxy>();
 builder.Services.AddIdentityEventSink<LoggingIdentityEventSink>();
@@ -435,6 +436,12 @@ foreach (var deploymentWarning in builder.Configuration.DevelopmentExposureWarni
 }
 
 var app = builder.Build();
+
+using (var securityCheckScope = app.Services.CreateScope())
+{
+    securityCheckScope.ServiceProvider.GetRequiredService<IdentityServerNET.Services.Security.SecurityCheckService>()
+        .LogStartupFindings(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("IdentityServerNET.SecurityCheck"));
+}
 
 // Must run first: everything after it (HSTS/HttpsRedirection, rate limiting, bot detection,
 // IdentityServer endpoints) has to see the client IP/scheme/host as forwarded by a *trusted* proxy.

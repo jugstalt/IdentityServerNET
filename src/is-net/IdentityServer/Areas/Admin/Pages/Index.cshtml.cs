@@ -1,5 +1,8 @@
 using IdentityServerNET.Abstractions.DbContext;
 using IdentityServerNET.Abstractions.Security;
+using IdentityServerNET.Extensions;
+using IdentityServerNET.Services.Security;
+using System.Linq;
 using IdentityServerNET.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -15,9 +18,11 @@ public class IndexModel : PageModel
         IRoleDbContext roleDbContext = null,
         IResourceDbContext resourceDbContxt = null,
         IClientDbContext clientDbContext = null,
-        ILoginBotDetection loginBotDetection = null)
+        ILoginBotDetection loginBotDetection = null,
+        SecurityCheckService securityCheck = null)
     {
         _userManager = userManager;
+        _securityCheck = securityCheck;
 
         this.HasUserDb = userDbContext != null;
         this.HasRoleDb = roleDbContext != null;
@@ -27,6 +32,7 @@ public class IndexModel : PageModel
     }
 
     private UserManager<ApplicationUser> _userManager;
+    private SecurityCheckService _securityCheck;
 
     public bool HasUserDb { get; private set; }
     public bool HasRoleDb { get; private set; }
@@ -36,8 +42,20 @@ public class IndexModel : PageModel
 
     public ApplicationUser ApplicationUser;
 
+    public bool IsSystemAdministrator { get; private set; }
+    public int SecurityWarnings { get; private set; }
+    public int SecurityRecommendations { get; private set; }
+
     async public Task OnGetAsync()
     {
         this.ApplicationUser = await _userManager.GetUserAsync(this.User);
+        this.IsSystemAdministrator = this.ApplicationUser.IsSystemAdministrator();
+
+        if (this.IsSystemAdministrator && _securityCheck != null)
+        {
+            var results = await _securityCheck.GetResultsAsync();
+            this.SecurityWarnings = results.Count(r => r.Status == SecurityCheckStatus.Warning);
+            this.SecurityRecommendations = results.Count(r => r.Status == SecurityCheckStatus.Info);
+        }
     }
 }

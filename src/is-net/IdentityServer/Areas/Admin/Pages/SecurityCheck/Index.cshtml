@@ -1,0 +1,50 @@
+@page
+@using IdentityServerNET.Services.Security
+@model IdentityServer.Areas.Admin.Pages.SecurityCheck.IndexModel
+@inject IdentityServerNET.Services.ColorSchemeService ColorScheme
+@{
+    ViewData["Title"] = "Security check";
+}
+
+<h4>Security check</h4>
+<p>
+    Settings that should be tightened. Checks marked as observed are based on requests received by this
+    instance since @Model.ObservedSince.ToString("yyyy-MM-dd HH:mm") UTC (each instance or pod has its own observations).
+    Details: <a href="@SecurityCheckService.DocumentationUrl" target="_blank" rel="noopener noreferrer">Upgrading to the v7 security release</a>.
+</p>
+
+<ul class="nav nav-pills flex-column action-list security-check-list">
+    @foreach (var result in Model.Results)
+    {
+        var (icon, label, css) = result.Status switch
+        {
+            SecurityCheckStatus.Warning => ("warning", "Warning", "text-danger"),
+            SecurityCheckStatus.Info => ("bulb", "Recommendation", "text-warning"),
+            _ => ("check", "OK", "text-success")
+        };
+
+        <li class="action-list-item security-check-item" data-check-id="@result.Id" data-check-status="@result.Status">
+            <div class="@ColorScheme.LeftIcon(icon)"></div>
+            <span class="action-list-text">
+                <strong>@result.Title</strong>
+                <small class="@css">@label</small>
+                <br />
+                <span>@result.Description</span>
+                @if (!string.IsNullOrEmpty(result.ConfigKey))
+                {
+                    <br />
+                    <small>Setting: <code>@result.ConfigKey</code></small>
+                }
+                @if (result.Details is { Count: > 0 })
+                {
+                    <ul class="security-check-details">
+                        @foreach (var detail in result.Details)
+                        {
+                            <li><code>@detail</code></li>
+                        }
+                    </ul>
+                }
+            </span>
+        </li>
+    }
+</ul>
